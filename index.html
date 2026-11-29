@@ -1837,7 +1837,10 @@ function syncMemEditor(){
    Firefox have none, so the button is not shown there. A recording is kept in the account, in users/{uid}/audio,
    cut into pieces below the 1 MB limit of a document; the day keeps only the list (d.au). Recordings are not in the
    backup file: they are too big for it, and they stay in the account. */
-const AU_MAX=300,AU_PART=700000,AU_URL={};let REC=null,DICT=null,DICT_LANG="ar-IQ";
+// iPhone and iPad: Apple's speech service has no Iraqi Arabic, and its continuous mode is known to stop at once,
+// so there each press takes one stretch of speech and the button restarts it until you press stop
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const AU_MAX=300,AU_PART=700000,AU_URL={};let REC=null,DICT=null,DICT_LANG=IOS?"ar-SA":"ar-IQ",DICT_MSG="";
 const SRC=window.SpeechRecognition||window.webkitSpeechRecognition;
 const auOk=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
 function voiceHTML(k,d){
@@ -1846,7 +1849,7 @@ function voiceHTML(k,d){
     (SRC?'<button class="btn sm'+(DICT?" danger":"")+'" type="button" data-act="dict">'+(DICT?"■ إيقاف الكتابة بالصوت":"🎤 اكتب بصوتك")+'</button>':"")+
     (auOk()?(recHere?'<span class="rec-dot" aria-hidden="true"></span><span id="rec-t" class="num">'+fmtS((Date.now()-REC.t0)/1000)+'</span><button class="btn sm pri" type="button" data-act="recStop">إيقاف وحفظ</button><button class="btn sm" type="button" data-act="recCancel">إلغاء</button>'
       :'<button class="btn sm" type="button" data-act="recStart"'+(REC||!DB?" disabled":"")+'>🎙 تسجيل صوتي</button>'):"")+'</div>'+
-    (DICT?'<p class="lbl" style="margin:0">تكلّم، والكلام يُضاف للنص. <span id="dict-i" class="muted"></span></p>':"")+
+    (DICT?'<p class="lbl" style="margin:0">تكلّم، والكلام يُضاف للنص. <span id="dict-i" class="muted"></span></p>':DICT_MSG?'<p class="err" style="margin:0">'+esc(DICT_MSG)+'</p>':"")+
     (list.length?'<div class="au-list">'+list.map((x,i)=>'<div class="au-row"><span>🎙 تسجيل '+(i+1)+' · <span class="num">'+fmtS(x.s||0)+'</span></span>'+
       (AU_URL[x.id]?'<audio controls preload="metadata" src="'+AU_URL[x.id]+'"></audio>':'<button class="btn sm" type="button" data-act="auPlay" data-id="'+x.id+'">تشغيل</button>')+
       '<button class="chip-link" type="button" data-act="auDel" data-id="'+x.id+'">حذف</button></div>').join("")+'</div>':"")+
@@ -1880,21 +1883,30 @@ async function auLoad(x){
   const bin=atob(parts.map(q=>q.data().d).join("")),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
   return AU_URL[x.id]=URL.createObjectURL(new Blob([u],{type:x.m||"audio/mp4"}))}
 function auWipe(x){if(DB)DB.batch(Array.from({length:x.n||1},(_,i)=>({path:"audio/"+x.id+"_"+i,data:null}))).catch(()=>{});if(AU_URL[x.id]){URL.revokeObjectURL(AU_URL[x.id]);delete AU_URL[x.id]}}
+const DICT_ERR={"not-allowed":"لم يُسمح بالتعرف على الكلام. في الآيفون: الإعدادات، ثم عام، ثم لوحة المفاتيح، وفعّل «الإملاء»، ثم اسمح للمايكروفون.",
+  "service-not-allowed":"الجهاز رفض خدمة الكلام. إن كان البرنامج مضافاً للشاشة الرئيسية، فأبل لا توفرها هناك دائماً: افتحه من سفاري، أو استعمل زر المايكروفون في الكيبورد.",
+  "language-not-supported":"اللهجة غير مدعومة، فغيّرتها للعربية العامة. اضغط الزر مرة أخرى.",
+  "audio-capture":"لم يُعثر على مايكروفون يعمل.","network":"خدمة الكلام تحتاج اتصالاً بالإنترنت."};
 function dictToggle(){
-  if(DICT){try{DICT.stop()}catch(e){}return}
-  if(!SRC)return;const k=S.mem.sel,r=new SRC();r.lang=DICT_LANG;r.continuous=true;r.interimResults=true;DICT=r;let fail=null;
-  r.onresult=e=>{if(S.mem.sel!==k){try{r.stop()}catch(er){}return}let fin="",tmp="";
-    for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=x[0].transcript;else tmp+=x[0].transcript}
-    if(fin.trim()){const ta=$("#me-note"),cur=ta?ta.value:((S.days[k]||{}).note||""),nv=cur+(cur&&!/\s$/.test(cur)?" ":"")+fin.trim();
-      if(ta){ta.value=nv;ta.dispatchEvent(new Event("input",{bubbles:true}))}else setNote(k,nv)}
-    const it=$("#dict-i");if(it)it.textContent=tmp};
-  r.onerror=e=>{fail=e.error};
-  r.onend=()=>{if(DICT===r)DICT=null;
-    if(fail==="language-not-supported"&&DICT_LANG!=="ar-SA"){DICT_LANG="ar-SA";dictToggle();return}
-    if(fail==="not-allowed"||fail==="service-not-allowed")showBanner("لم يُسمح بالتعرف على الكلام. فعّل المايكروفون والإملاء للبرنامج من الإعدادات.");
-    else if(fail&&fail!=="no-speech"&&fail!=="aborted")showBanner("توقفت الكتابة بالصوت ("+fail+").");
-    if(S.mem.sel===k)refreshMemEditor()};
-  try{r.start()}catch(e){DICT=null;return}
+  if(DICT){DICT.want=false;try{DICT.r.stop()}catch(e){}return}
+  if(!SRC)return;DICT_MSG="";const k=S.mem.sel,D={want:true,got:false,t0:Date.now(),err:null};DICT=D;
+  const go=()=>{const r=new SRC();D.r=r;D.s0=Date.now();D.gs=false;r.lang=DICT_LANG;r.continuous=!IOS;r.interimResults=true;
+    r.onresult=e=>{if(S.mem.sel!==k){D.want=false;try{r.stop()}catch(er){}return}let fin="",tmp="";
+      for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=x[0].transcript;else tmp+=x[0].transcript}
+      if(fin.trim()){D.got=true;D.gs=true;const ta=$("#me-note"),cur=ta?ta.value:((S.days[k]||{}).note||""),nv=cur+(cur&&!/\s$/.test(cur)?" ":"")+fin.trim();
+        if(ta){ta.value=nv;ta.dispatchEvent(new Event("input",{bubbles:true}))}else setNote(k,nv)}
+      const it=$("#dict-i");if(it)it.textContent=tmp};
+    r.onerror=e=>{D.err=e.error};
+    r.onend=()=>{
+      // one stretch ended: carry on while the button is on, unless the device refused
+      // a stretch that ends within a second with nothing heard means the device stops it: do not loop
+      if(D.want&&DICT===D&&(!D.err||D.err==="no-speech")&&(D.gs||Date.now()-D.s0>1200)&&Date.now()-D.t0<AU_MAX*1000){D.err=null;try{go();return}catch(er){D.err="restart"}}
+      if(DICT===D)DICT=null;
+      if(D.err==="language-not-supported"&&DICT_LANG!=="ar-SA")DICT_LANG="ar-SA";
+      DICT_MSG=D.err&&D.err!=="aborted"&&D.err!=="no-speech"?(DICT_ERR[D.err]||"توقفت الكتابة بالصوت. سبب الجهاز: "+D.err):(!D.got&&Date.now()-D.t0<2500&&D.want?"توقفت الكتابة بالصوت فوراً بدون سبب من الجهاز. إن كان البرنامج مضافاً للشاشة الرئيسية، جرّبه من سفاري، أو استعمل زر المايكروفون في الكيبورد.":"");
+      if(S.mem.sel===k)refreshMemEditor()};
+    r.start()};
+  try{go()}catch(e){DICT=null;DICT_MSG="تعذّر تشغيل الكتابة بالصوت: "+(e&&e.message||e);}
   refreshMemEditor()}
 function memEditorHTML(){
   const k=S.mem.sel,d=S.days[k]||{},v=getHappy(d),t=todayK();
@@ -3470,7 +3482,7 @@ function matchRecord(ws){
 }
 // match scores are shown with one decimal so the score always agrees with the result (a draw is a gap under 0.5)
 // scores are shown as whole numbers; the result still uses the exact averages (a draw is a gap under MATCH_TIE)
-const MATCH_TIE=0.5,rnd=v=>numOk(v)?Math.round(v):"–";
+const MATCH_TIE=1,rnd=v=>numOk(v)?Math.round(v):"–";
 function liveLine(cur,fname){
   if(!cur||!numOk(cur.A)||!numOk(cur.B))return "المباراة تبدأ حين يسجّل كل منكما نقاطاً هذا الأسبوع.";
   const g=Math.max(1,Math.round(Math.abs(cur.A-cur.B))),left=cur.left===0?"آخر يوم في الأسبوع":"باقي "+cur.left+" "+(cur.left===1?"يوم":cur.left===2?"يومان":"أيام");
