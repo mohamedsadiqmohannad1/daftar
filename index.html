@@ -1841,7 +1841,9 @@ function syncMemEditor(){
 // so there each press takes one stretch of speech and the button restarts it until you press stop
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const AU_MAX=300,AU_PART=700000,AU_URL={};let REC=null,DICT=null,DICT_LANG=IOS?"ar-SA":"ar-IQ",DICT_MSG="";
-const SRC=window.SpeechRecognition||window.webkitSpeechRecognition;
+// Brave keeps the speech API on the page but blocks Google's service behind it, so every try fails with "network":
+// the button is not offered there
+const SRC=navigator.brave?null:(window.SpeechRecognition||window.webkitSpeechRecognition);
 const auOk=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
 function voiceHTML(k,d){
   const recHere=REC&&REC.k===k,list=d.au||[];
@@ -1886,7 +1888,7 @@ function auWipe(x){if(DB)DB.batch(Array.from({length:x.n||1},(_,i)=>({path:"audi
 const DICT_ERR={"not-allowed":"لم يُسمح بالتعرف على الكلام. في الآيفون: الإعدادات، ثم عام، ثم لوحة المفاتيح، وفعّل «الإملاء»، ثم اسمح للمايكروفون.",
   "service-not-allowed":"الجهاز رفض خدمة الكلام. إن كان البرنامج مضافاً للشاشة الرئيسية، فأبل لا توفرها هناك دائماً: افتحه من سفاري، أو استعمل زر المايكروفون في الكيبورد.",
   "language-not-supported":"اللهجة غير مدعومة، فغيّرتها للعربية العامة. اضغط الزر مرة أخرى.",
-  "audio-capture":"لم يُعثر على مايكروفون يعمل.","network":"خدمة الكلام تحتاج اتصالاً بالإنترنت."};
+  "audio-capture":"لم يُعثر على مايكروفون يعمل.","network":"تعذّر الوصول لخدمة الكلام. بعض المتصفحات تمنعها رغم وجود الإنترنت، مثل Brave وEdge أحياناً: جرّب كروم، أو الإملاء الذي في الجهاز نفسه."};
 function dictToggle(){
   if(DICT){DICT.want=false;try{DICT.r.stop()}catch(e){}return}
   if(!SRC)return;DICT_MSG="";const k=S.mem.sel,D={want:true,got:false,t0:Date.now(),err:null};DICT=D;
