@@ -3105,8 +3105,8 @@ function fsQuickHTML(){
     '<details class="fqm"'+(e&&(+v[1]||+v[2]||+v[3])?" open":"")+'><summary>إضافة الماكروز (اختياري)</summary><div class="two" style="margin-top:8px">'+
     '<div class="fld"><label for="fq-p">البروتين (غ)</label><input id="fq-p" name="p" class="ltr" type="number" inputmode="decimal" min="0" step="any" value="'+(e&&+v[1]?r1(+v[1]):"")+'"></div>'+
     '<div class="fld"><label for="fq-c">الكربوهيدرات (غ)</label><input id="fq-c" name="c" class="ltr" type="number" inputmode="decimal" min="0" step="any" value="'+(e&&+v[2]?r1(+v[2]):"")+'"></div>'+
-    '<div class="fld"><label for="fq-f">الدهون (غ)</label><input id="fq-f" name="f" class="ltr" type="number" inputmode="decimal" min="0" step="any" value="'+(e&&+v[3]?r1(+v[3]):"")+'"></div></div>'+
-    '<div class="ntot" id="fq-calc">'+macroCalc(e?v[1]:0,e?v[2]:0,e?v[3]:0,e&&!e.ka?v[0]:null)+'</div><span class="lbl">إذا تركت السعرات فارغة تُحسب من الماكروز.</span></details>'+
+    '<div class="fld"><label for="fq-f">الدهون (غ)</label><input id="fq-f" name="f" class="ltr" type="number" inputmode="decimal" min="0" step="any" value="'+(e&&+v[3]?r1(+v[3]):"")+'"></div><div class="fld"><label for="fq-fb">الألياف (غ)</label><input id="fq-fb" name="fb" class="ltr" type="number" inputmode="decimal" min="0" step="any" value="'+(e&&+v[4]?r1(+v[4]):"")+'"></div></div>'+
+    '<div class="ntot" id="fq-calc">'+macroCalc(e?v[1]:0,e?v[2]:0,e?v[3]:0,e&&!e.ka?v[0]:null)+'</div><span class="lbl">إذا تركت السعرات فارغة تُحسب من الماكروز. الألياف جزء من الكربوهيدرات، فلا تُضاف إلى السعرات.</span></details>'+
     (FS.mode==="smeal"?"":fsMealSeg(e?e.m:FS.m))+'<p class="err" id="fq-err" hidden></p>'+
     '<div class="row"><button class="btn pri" type="submit">'+(e?"حفظ":"إضافة")+'</button>'+(e?'<button class="btn danger" type="button" data-act="nDelEntry">حذف</button>':'<button class="btn" type="button" data-act="'+(FS.mode==="smeal"?"smBack":"fsBack")+'">رجوع</button>')+'</div>'+
     '<p class="lbl" style="margin:0">للحالات التي لا تعرف فيها مكونات الأكل. الأدق دائماً أن تزن الأكل وتختاره من القائمة.</p></form>';
@@ -3130,7 +3130,7 @@ function fsSubmit(fd,form){
     const kr=String(fd.get("k")||""),num2=x=>{const v=parseFloat(fd.get(x));return Number.isFinite(v)&&v>=0?v:0},err=$("#fq-err");
     const P=num2("p"),Cb=num2("c"),Ft=num2("f"),auto=kr==="",kc=auto?kcalOf(P,Cb,Ft):parseFloat(kr);
     if(!Number.isFinite(kc)||kc<=0||kc>10000){err.textContent=auto?"أدخل البروتين أو الكربوهيدرات أو الدهون، أو اكتب السعرات.":"أدخل السعرات رقماً بين 1 و 10000.";err.hidden=false;return}
-    const v=[Math.round(kc*10)/10,P,Cb,Ft,0],n=String(fd.get("n")||"").trim()||"إضافة سريعة",m=+(fd.get("m")||0)||0;
+    const v=[Math.round(kc*10)/10,P,Cb,Ft,num2("fb")],n=String(fd.get("n")||"").trim()||"إضافة سريعة",m=+(fd.get("m")||0)||0;
     if(FS.mode==="smeal"){if(SM)SM.it.push(Object.assign({f:"q",n:n,g:100,v:v},auto?{ka:1}:{}));smBack();return}
     if(FS.edit){const d=S.nutri[FS.k],e=d&&(d.it||[]).find(x=>x.id===FS.edit);if(e){e.v=v;e.n=n;e.m=m;if(auto)e.ka=1;else delete e.ka;saveN(FS.k)}closeSheet();FS=null;render();return}
     addEntry(FS.k,Object.assign({id:uid(),f:"q",n:n,g:100,m:m,v:v},auto?{ka:1}:{}));FS.added.push(n);FS.m=m;FS.view="list";fsShow();render();return;
