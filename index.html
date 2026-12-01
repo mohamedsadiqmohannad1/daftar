@@ -333,7 +333,27 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .seg2 label{position:relative}
 .seg2 input{position:absolute;opacity:0;pointer-events:none}
 .seg2 span{display:block;padding:6px 12px;border-radius:7px;font-size:13px;color:var(--muted);cursor:pointer}
-.fsh.fcat{text-align:left;font-size:16px;font-weight:700;color:var(--ink);letter-spacing:.2px;margin-top:10px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.fs-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.fs-head h2{margin:0}
+.fs-date{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:4px 11px;white-space:nowrap}
+.fs-date svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fs-search{position:relative}
+.fs-search svg{position:absolute;inset-inline-end:14px;top:50%;transform:translateY(-50%);width:19px;height:19px;stroke:var(--muted);fill:none;stroke-width:2;stroke-linecap:round;pointer-events:none}
+.fs-search .search{padding-inline-end:42px;padding-block:12px;border-radius:14px;font-size:15px}
+.fs-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:10px 0 4px}
+.fs-act{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:8px 10px;color:var(--ink);font:inherit;font-weight:600;font-size:13.5px;cursor:pointer;text-align:start;white-space:nowrap;overflow:hidden;min-width:0}
+.fs-act:hover{border-color:var(--accent)}
+.fs-act i{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--accent-soft);color:var(--accent);flex:none}
+.fs-act i svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fs-act.warm i{background:color-mix(in srgb,var(--warm) 18%,transparent);color:var(--warm)}
+.fcard{--fc:var(--muted);display:flex;flex-direction:column;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:8px;margin-top:4px}
+.fcard.main{--fc:var(--accent)}.fcard.side{--fc:var(--g3)}.fcard.dessert{--fc:var(--warm)}
+.fcard-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px 6px;border-bottom:1px solid var(--line)}
+.fcard-h b{font-size:16px;font-weight:700;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
+.fcard-h b::before{content:"";width:4px;height:18px;border-radius:4px;background:var(--fc)}
+.fcard-h span{font-size:12px;color:var(--fc);border:1px solid var(--fc);border-radius:99px;padding:0 9px;font-family:var(--f-num)}
+.fsres>.fsh{display:flex;align-items:center;gap:8px;margin:10px 2px 2px}
+.fsres>.fsh::after{content:"";flex:1;height:1px;background:var(--line)}
 .ctag{display:inline-block;font-size:11px;line-height:1.5;padding:0 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin:0 6px;vertical-align:middle;font-weight:500}
 .ctag.main{color:var(--accent);border-color:var(--accent)}.ctag.dessert{color:var(--warm);border-color:var(--warm)}
 .seg2 input:checked+span{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
@@ -938,7 +958,11 @@ const ICON={
   next:'<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
   check:'<svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg>',
   edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
-  x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+  x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>',
+  plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  cal:'<svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>'
 };
 
 /* ---------- state ---------- */
@@ -3041,9 +3065,9 @@ function fsHTML(){
   if(FS.view==="quick")return fsQuickHTML();
   if(FS.view==="recipe")return recipeHTML();
   const title=FS.mode==="recipe"?"مكوّن للوصفة":FS.mode==="smeal"?"مكوّن للوجبة الجاهزة":"إضافة إلى "+MEALS[FS.m];
-  return '<h2>'+title+'</h2><div class="f">'+(FS.mode==="log"?'<div class="lbl">'+esc(fLong(FS.k))+'</div>':"")+
-    '<input id="fs-q" class="search" type="search" autocomplete="off" placeholder="chicken breast roasted, rice cooked" value="'+esc(FS.q)+'" aria-label="بحث عن طعام">'+
-    '<div class="row" style="gap:8px">'+(FS.mode==="log"||FS.mode==="smeal"?'<button class="btn sm" data-act="fsQuick">سعرات سريعة</button>':"")+'<button class="btn sm" data-act="cfNew">طعام جديد بالماكروز</button>'+'</div>'+
+  return '<div class="fs-head"><h2>'+title+'</h2>'+(FS.mode==="log"?'<span class="fs-date">'+ICON.cal+esc(fLong(FS.k))+'</span>':"")+'</div><div class="f">'+
+    '<div class="fs-search">'+ICON.search+'<input id="fs-q" class="search" type="search" autocomplete="off" placeholder="chicken breast roasted, rice cooked" value="'+esc(FS.q)+'" aria-label="بحث عن طعام"></div>'+
+    '<div class="fs-acts">'+(FS.mode==="log"||FS.mode==="smeal"?'<button class="fs-act warm" data-act="fsQuick"><i>'+ICON.bolt+'</i>سعرات سريعة</button>':"")+'<button class="fs-act" data-act="cfNew"><i>'+ICON.plus+'</i>طعام جديد بالماكروز</button>'+'</div>'+
     (FS.added.length?'<div class="banner">أُضيف: '+FS.added.slice(-3).map(x=>'<bdi>'+esc(x)+'</bdi>').join("، ")+'</div>':"")+
     '<div id="fs-res" class="fsres" aria-live="polite"></div>'+
     '<div class="row"><button class="btn'+(FS.mode==="log"?" pri":"")+'" data-act="'+(FS.mode==="recipe"?"rcBack":FS.mode==="smeal"?"smBack":"closeSheet")+'">'+(FS.mode==="recipe"?"رجوع للوصفة":FS.mode==="smeal"?"رجوع للوجبة":"تم")+'</button></div></div>';
@@ -3066,7 +3090,7 @@ function fsResults(){
       const anyCat=ml.some(x=>catName(x.cat))||own.some(f=>catName(catOfF(f)));
       if(!anyCat)h+='<div class="fsh">وجباتك وأطعمتك</div><p class="lbl" style="margin:0 0 6px">صنّف أكلاتك من زر التعديل بجانب كل واحدة، فتظهر هنا مقسّمة.</p>'+ml.map(mlH).join("")+own.map(f=>fsItem(f,{nt:1})).join("");
       else FCAT.concat([["","Other"]]).forEach(c=>{const m2=ml.filter(x=>(catName(x.cat)?x.cat:"")===c[0]),o2=own.filter(f=>(catName(catOfF(f))?catOfF(f):"")===c[0]);
-        if(m2.length||o2.length)h+='<div class="fsh fcat" dir="ltr">'+c[1]+'</div>'+m2.map(mlH).join("")+o2.map(f=>fsItem(f,{nt:1})).join("")});
+        if(m2.length||o2.length)h+='<div class="fcard '+(c[0]||"other")+'"><div class="fcard-h" dir="ltr"><b>'+c[1]+'</b><span>'+(m2.length+o2.length)+'</span></div>'+m2.map(mlH).join("")+o2.map(f=>fsItem(f,{nt:1})).join("")+'</div>'});
     }
     const rec=recentFoods(25).filter(e=>(food(e.f)||e.f.indexOf("u:")===0)&&!/^[cr]:/.test(e.f));
     if(rec.length)h+='<div class="fsh">الأخيرة</div>'+rec.map(e=>fsItem(e.f,{g:+e.g})||'<button class="fsi" data-act="fsPick" data-f="'+esc(e.f)+'"><span class="t"><b dir="auto">'+esc(e.n)+'</b><span>USDA</span></span><span class="k">'+L(kc0(+e.v[0]))+' / 100 غ</span></button>').join("");
