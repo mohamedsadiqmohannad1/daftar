@@ -333,6 +333,7 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .seg2 label{position:relative}
 .seg2 input{position:absolute;opacity:0;pointer-events:none}
 .seg2 span{display:block;padding:6px 12px;border-radius:7px;font-size:13px;color:var(--muted);cursor:pointer}
+.fsh.fcat{text-align:left;font-size:16px;font-weight:700;color:var(--ink);letter-spacing:.2px;margin-top:10px;padding-bottom:4px;border-bottom:1px solid var(--line)}
 .ctag{display:inline-block;font-size:11px;line-height:1.5;padding:0 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin:0 6px;vertical-align:middle;font-weight:500}
 .ctag.main{color:var(--accent);border-color:var(--accent)}.ctag.dessert{color:var(--warm);border-color:var(--warm)}
 .seg2 input:checked+span{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
@@ -3064,7 +3065,7 @@ function fsResults(){
       const anyCat=ml.some(x=>catName(x.cat))||own.some(f=>catName(catOfF(f)));
       if(!anyCat)h+='<div class="fsh">وجباتك وأطعمتك</div><p class="lbl" style="margin:0 0 6px">صنّف أكلاتك من زر التعديل بجانب كل واحدة، فتظهر هنا مقسّمة.</p>'+ml.map(mlH).join("")+own.map(f=>fsItem(f,{nt:1})).join("");
       else FCAT.concat([["","Other"]]).forEach(c=>{const m2=ml.filter(x=>(catName(x.cat)?x.cat:"")===c[0]),o2=own.filter(f=>(catName(catOfF(f))?catOfF(f):"")===c[0]);
-        if(m2.length||o2.length)h+='<div class="fsh" dir="ltr" style="text-align:right">'+c[1]+'</div>'+m2.map(mlH).join("")+o2.map(f=>fsItem(f,{nt:1})).join("")});
+        if(m2.length||o2.length)h+='<div class="fsh fcat" dir="ltr">'+c[1]+'</div>'+m2.map(mlH).join("")+o2.map(f=>fsItem(f,{nt:1})).join("")});
     }
     const rec=recentFoods(25).filter(e=>(food(e.f)||e.f.indexOf("u:")===0)&&!/^[cr]:/.test(e.f));
     if(rec.length)h+='<div class="fsh">الأخيرة</div>'+rec.map(e=>fsItem(e.f,{g:+e.g})||'<button class="fsi" data-act="fsPick" data-f="'+esc(e.f)+'"><span class="t"><b dir="auto">'+esc(e.n)+'</b><span>USDA</span></span><span class="k">'+L(kc0(+e.v[0]))+' / 100 غ</span></button>').join("");
