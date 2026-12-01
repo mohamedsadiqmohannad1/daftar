@@ -333,6 +333,9 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .seg2 label{position:relative}
 .seg2 input{position:absolute;opacity:0;pointer-events:none}
 .seg2 span{display:block;padding:6px 12px;border-radius:7px;font-size:13px;color:var(--muted);cursor:pointer}
+.ctag{display:inline-block;font-size:11px;line-height:1.5;padding:0 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin:0 6px;vertical-align:middle;font-weight:500}
+.ctag.main{color:var(--accent);border-color:var(--accent)}.ctag.dessert{color:var(--warm);border-color:var(--warm)}
+.fcats{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px}
 .seg2 input:checked+span{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
 .seg2 input:focus-visible+span{outline:2px solid var(--accent)}
 .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
@@ -3033,15 +3036,18 @@ function fsItem(fid,extra){
   return fsItem0(fid,extra,f);
 }
 function fsItem0(fid,extra,f){
-  return '<button class="fsi" data-act="fsPick" data-f="'+esc(fid)+'"'+(extra&&extra.g?' data-g="'+extra.g+'"':"")+'><span class="t"><b dir="auto">'+esc(f.n)+'</b><span>'+(f.kind==="ar"?esc(f.cat):f.kind==="c"?"طعامك":f.kind==="r"?"وصفتك":"USDA")+(f.note&&f.kind!=="en"?" · "+esc(f.note):"")+(extra&&extra.g?" · آخر مرة "+L(num(extra.g,0))+" غ":"")+'</span></span><span class="k">'+L(kc0(+f.v[0]))+' / 100 غ</span></button>';
+  return '<button class="fsi" data-act="fsPick" data-f="'+esc(fid)+'"'+(extra&&extra.g?' data-g="'+extra.g+'"':"")+'><span class="t"><b dir="auto">'+esc(f.n)+(f.kind==="c"||f.kind==="r"?catTag(catOfF(fid)):"")+'</b><span>'+(f.kind==="ar"?esc(f.cat):f.kind==="c"?"طعامك":f.kind==="r"?"وصفتك":"USDA")+(f.note&&f.kind!=="en"?" · "+esc(f.note):"")+(extra&&extra.g?" · آخر مرة "+L(num(extra.g,0))+" غ":"")+'</span></span><span class="k">'+L(kc0(+f.v[0]))+' / 100 غ</span></button>';
 }
 function fsResults(){
   const box=$("#fs-res");if(!box||!FS)return;
   const q=FS.q.trim();let h="";
   if(!q){
-    const ml=FS.mode==="log"?Object.values(NUT().meals):[],own=Object.values(NUT().recipes).map(r=>"r:"+r.id).concat(Object.values(NUT().foods).map(c=>"c:"+c.id));
+    let ml=FS.mode==="log"?Object.values(NUT().meals):[],own=Object.values(NUT().recipes).map(r=>"r:"+r.id).concat(Object.values(NUT().foods).map(c=>"c:"+c.id));
+    const fc=FCAT.some(a=>a[0]===FS.cat)?FS.cat:"",anyCat=ml.some(x=>x.cat)||own.some(f=>catOfF(f));
     if(ml.length||own.length)h+='<div class="fsh">وجباتك وأطعمتك</div>';
-    if(ml.length)h+=ml.map(x=>{const t=vSum(x.it);return '<div class="fsrow"><button class="fsi" data-act="fsMeal" data-id="'+x.id+'"><span class="t"><b>'+esc(x.n)+'</b><span>'+x.it.length+' أصناف · تُضاف كلها</span></span><span class="k">'+L(kc0(t[0]))+' سعرة</span></button><button class="iconbtn sm2" data-act="smEdit" data-id="'+x.id+'" aria-label="تعديل '+esc(x.n)+'">'+ICON.edit+'</button></div>'}).join("")
+    if(anyCat){h+='<div class="fcats" role="group" aria-label="التصنيف">'+[["","All"]].concat(FCAT).map(a=>'<button class="btn sm'+(fc===a[0]?" pri":"")+'" data-act="fsCat" data-c="'+a[0]+'" dir="ltr">'+a[1]+'</button>').join("")+'</div>';
+      if(fc){ml=ml.filter(x=>x.cat===fc);own=own.filter(f=>catOfF(f)===fc);if(!ml.length&&!own.length)h+='<p class="muted small" style="margin:0 0 6px">لا شيء بهذا التصنيف بعد.</p>'}}
+    if(ml.length)h+=ml.map(x=>{const t=vSum(x.it);return '<div class="fsrow"><button class="fsi" data-act="fsMeal" data-id="'+x.id+'"><span class="t"><b>'+esc(x.n)+catTag(x.cat)+'</b><span>'+x.it.length+' أصناف · تُضاف كلها</span></span><span class="k">'+L(kc0(t[0]))+' سعرة</span></button><button class="iconbtn sm2" data-act="smEdit" data-id="'+x.id+'" aria-label="تعديل '+esc(x.n)+'">'+ICON.edit+'</button></div>'}).join("")
     if(own.length)h+=own.map(f=>fsItem(f)).join("");
     const rec=recentFoods(25).filter(e=>(food(e.f)||e.f.indexOf("u:")===0)&&!/^[cr]:/.test(e.f));
     if(rec.length)h+='<div class="fsh">الأخيرة</div>'+rec.map(e=>fsItem(e.f,{g:+e.g})||'<button class="fsi" data-act="fsPick" data-f="'+esc(e.f)+'"><span class="t"><b dir="auto">'+esc(e.n)+'</b><span>USDA</span></span><span class="k">'+L(kc0(+e.v[0]))+' / 100 غ</span></button>').join("");
@@ -3139,13 +3145,19 @@ function fsSubmit(fd,form){
 }
 
 /* ---------- nutrition: custom foods, recipes, saved meals ---------- */
+const FCAT=[["main","Main dish"],["side","Side dish"],["dessert","Dessert"]];
+function catName(c){const x=FCAT.find(a=>a[0]===c);return x?x[1]:""}
+function catTag(c){const n=catName(c);return n?'<span class="ctag '+c+'" dir="ltr">'+n+'</span>':""}
+function catSeg(cur,name){return '<div class="fld"><span class="lbl2">التصنيف</span><div class="seg2" role="radiogroup">'+[["","None"]].concat(FCAT).map(a=>'<label><input type="radio" name="'+name+'" value="'+a[0]+'"'+((cur||"")===a[0]?" checked":"")+'><span dir="ltr">'+a[1]+'</span></label>').join("")+'</div></div>'}
+function catPut(o,c){if(FCAT.some(a=>a[0]===c))o.cat=c;else delete o.cat}
+function catOfF(fid){const s=String(fid||"");const o=/^c:/.test(s)?NUT().foods[s.slice(2)]:/^r:/.test(s)?NUT().recipes[s.slice(2)]:null;return o&&o.cat||""}
 function cfUses(id){const out=[];Object.keys(S.nutri).forEach(k=>{const d=S.nutri[k];(d&&d.it||[]).forEach(e=>{if(e.f==="c:"+id)out.push([k,e])})});return out}
 function openCustomFood(c,fromFS){
   const v=c?c.v:[],u=c&&uPairs(c.u)[0];
   const uses=c?cfUses(c.id):[];
   const back=fromFS&&FS&&!FS.edit?JSON.parse(JSON.stringify({k:FS.k,m:FS.m,mode:FS.mode,q:FS.q})):null;CF_BACK=back;
   openSheet('<h2>'+(c?"تعديل طعامك":"طعام جديد بالماكروز")+'</h2><form class="f" id="cf-form" autocomplete="off">'+
-    '<div class="fld"><label for="cf-n">الاسم</label><input id="cf-n" name="n" maxlength="60" required value="'+esc(c?c.n:"")+'" placeholder="مثال: واي بروتين ماي بروتين"></div>'+
+    '<div class="fld"><label for="cf-n">الاسم</label><input id="cf-n" name="n" maxlength="60" required value="'+esc(c?c.n:"")+'" placeholder="مثال: واي بروتين ماي بروتين"></div>'+catSeg(c&&c.cat,"cat")+
     '<div class="fld"><span class="lbl2">القيم</span><div class="seg2"><label><input type="radio" name="basis" value="100" checked><span>لكل 100 غ</span></label><label><input type="radio" name="basis" value="sv"><span>لكل حصة</span></label></div></div>'+
     '<div class="fld" id="cf-svbox" hidden><label for="cf-sg">وزن الحصة بالغرام</label><input id="cf-sg" name="sg" class="ltr" type="number" inputmode="decimal" min="0.1" step="any" placeholder="30"></div>'+
     '<div class="fld"><span class="lbl2">السعرات</span><div class="seg2" role="radiogroup"><label><input type="radio" name="km" value="auto" id="cf-km-a"'+(!c||c.ka?" checked":"")+'><span>تُحسب من الماكروز</span></label><label><input type="radio" name="km" value="man" id="cf-km-m"'+(c&&!c.ka?" checked":"")+'><span>أكتبها بنفسي</span></label></div></div>'+
@@ -3171,7 +3183,7 @@ function openCustomFood(c,fromFS){
     const vv=[k*sc,p*sc,cb*sc,ft*sc,fb===null?null:fb*sc].map(x=>x===null?null:Math.round(x*100)/100);
     if(!ka&&p*4+cb*4+ft*9>k*1.35+20)return bad("مجموع البروتين والكربوهيدرات والدهون أعلى بكثير من السعرات. راجع الأرقام.");
     const ul=String(fd.get("ul")||"").trim(),ug=parseFloat(fd.get("ug")),uu=ul&&ug>0?[{l:ul,g:r1(ug)}]:fd.get("basis")==="sv"?[{l:"حصة",g:r1(parseFloat(fd.get("sg")))}]:[];
-    const N=NUT(),id=c?c.id:uid();N.foods[id]=Object.assign({},c||{},{id:id,n:n,v:vv,u:uu,created:c&&c.created||new Date().toISOString()});if(ka)N.foods[id].ka=1;else delete N.foods[id].ka;
+    const N=NUT(),id=c?c.id:uid();N.foods[id]=Object.assign({},c||{},{id:id,n:n,v:vv,u:uu,created:c&&c.created||new Date().toISOString()});if(ka)N.foods[id].ka=1;else delete N.foods[id].ka;catPut(N.foods[id],String(fd.get("cat")||""));
     const nt=String(fd.get("nt")||"").trim().slice(0,1000);if(nt)N.foods[id].nt=nt;else delete N.foods[id].nt;saveConfig();
     if(c&&fd.get("upd")){const ds=new Set();cfUses(id).forEach(x=>{x[1].v=vv.slice();x[1].n=n;ds.add(x[0])});ds.forEach(k2=>saveN(k2))}
     CF_BACK=null;if(back){FS={k:back.k,m:back.m,mode:back.mode,q:back.q,view:"list",raw:false,added:[]};if(back.mode==="recipe"&&RD){openSheet(fsHTML(),fsSubmit)}else openSheet(fsHTML(),fsSubmit);fsPick("c:"+id);render()}else{closeSheet();render()}
@@ -3187,7 +3199,7 @@ function openRecipe(r,backLog){
 function recipeHTML(){
   const rv=recipeV(RD);
   return '<h2>'+(RD.isNew?"وصفة جديدة":"تعديل الوصفة")+'</h2><form id="rc-form" class="f" autocomplete="off">'+
-    '<div class="fld"><label for="rc-n">اسم الأكلة</label><input id="rc-n" name="n" maxlength="60" value="'+esc(RD.n)+'" placeholder="مثال: مرق باميا بلحم الغنم"></div>'+
+    '<div class="fld"><label for="rc-n">اسم الأكلة</label><input id="rc-n" name="n" maxlength="60" value="'+esc(RD.n)+'" placeholder="مثال: مرق باميا بلحم الغنم"></div>'+catSeg(RD.cat,"rcat")+
     '<div class="fld"><span class="lbl2">المكوّنات بأوزانها كما دخلت القدر</span>'+(RD.it.length?'<div class="entries" style="max-height:none">'+RD.it.map((e,i)=>'<div><button class="chip-link" type="button" data-act="rcEditIt" data-i="'+i+'" dir="auto" style="text-align:start;color:var(--ink)">'+esc(eName(e))+'</button><span class="row" style="gap:8px;flex-wrap:nowrap"><button class="chip-link num" type="button" data-act="rcEditIt" data-i="'+i+'">'+L(num(+e.g,1))+' غ</button><button class="chip-link" type="button" data-act="rcDel" data-i="'+i+'">حذف</button></span></div>').join("")+'</div>':'<p class="muted small" style="margin:0">لا مكونات بعد.</p>')+
       '<button class="btn sm" type="button" data-act="rcAdd" style="align-self:flex-start">+ مكوّن</button><span class="lbl">للمكونات النيئة كالرز واللحم والزيت قبل الطبخ اكتب بالإنكليزية في البحث، مثل: rice raw أو lamb raw أو olive oil.</span></div>'+
     '<div class="two"><div class="fld"><label for="rc-tw">وزن الأكلة بعد الطبخ (غ)</label><input id="rc-tw" name="tw" class="ltr" type="number" inputmode="decimal" min="1" step="any" value="'+(+RD.tw>0?RD.tw:"")+'" placeholder="زن القدر بعد الطبخ واطرح وزنه فارغاً"></div>'+
@@ -3197,7 +3209,7 @@ function recipeHTML(){
     '<div class="fld"><label for="rc-nt">ملاحظات (اختياري)</label><textarea id="rc-nt" name="nt" rows="3" maxlength="1000" dir="auto" placeholder="مثال: طريقة الطبخ أو التعديلات">'+esc(RD.nt||"")+'</textarea></div>'+
     '<p class="err" id="rc-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ الوصفة</button>'+(!RD.isNew?'<button class="btn sm danger" type="button" data-act="rcRemove">حذف الوصفة</button>':"")+'<button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>';
 }
-function rcSync(){const n=$("#rc-n"),tw=$("#rc-tw"),sv=$("#rc-sv"),nt=$("#rc-nt");if(n)RD.n=n.value;if(nt){const t=nt.value.trim().slice(0,1000);if(t)RD.nt=t;else delete RD.nt}if(tw){const v=parseFloat(tw.value);RD.tw=v>0?v:null}if(sv){const v=parseInt(sv.value,10);RD.sv=v>0?v:null}}
+function rcSync(){const n=$("#rc-n"),tw=$("#rc-tw"),sv=$("#rc-sv"),nt=$("#rc-nt"),ct=$('#rc-form input[name="rcat"]:checked');if(n)RD.n=n.value;if(ct)catPut(RD,ct.value);if(nt){const t=nt.value.trim().slice(0,1000);if(t)RD.nt=t;else delete RD.nt}if(tw){const v=parseFloat(tw.value);RD.tw=v>0?v:null}if(sv){const v=parseInt(sv.value,10);RD.sv=v>0?v:null}}
 function rcSave(fd){
   rcSync();const err=$("#rc-err"),bad=m=>{err.textContent=m;err.hidden=false};
   RD.n=String(RD.n||"").trim();if(!RD.n)return bad("اكتب اسم الأكلة.");if(!RD.it.length)return bad("أضف مكوناً واحداً على الأقل.");
@@ -3206,9 +3218,9 @@ function rcSave(fd){
 }
 function openSaveMeal(k,m){
   const d=S.nutri[k],me=d?(d.it||[]).filter(e=>(+e.m||0)===m):[];if(!me.length)return;
-  openSheet('<h2>حفظ كوجبة جاهزة</h2><form class="f" id="sm-form"><div class="fld"><label for="sm-n">الاسم</label><input id="sm-n" name="n" maxlength="50" required placeholder="مثال: فطوري المعتاد" value="'+esc(MEALS[m])+'"></div>'+
+  openSheet('<h2>حفظ كوجبة جاهزة</h2><form class="f" id="sm-form"><div class="fld"><label for="sm-n">الاسم</label><input id="sm-n" name="n" maxlength="50" required placeholder="مثال: فطوري المعتاد" value="'+esc(MEALS[m])+'"></div>'+catSeg("","cat")+
     '<p class="lbl" style="margin:0">'+me.length+' أصناف بأوزانها الحالية. تظهر في البحث فتضيفها كلها بضغطة.</p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
-    const n=String(fd.get("n")||"").trim();if(!n)return;const id=uid();NUT().meals[id]={id:id,n:n,it:me.map(e=>Object.assign({f:e.f,n:e.n,g:e.g,v:e.v},e.ka?{ka:1}:{}))};saveConfig();closeSheet();render();
+    const n=String(fd.get("n")||"").trim();if(!n)return;const id=uid();NUT().meals[id]={id:id,n:n,it:me.map(e=>Object.assign({f:e.f,n:e.n,g:e.g,v:e.v},e.ka?{ka:1}:{}))};catPut(NUT().meals[id],String(fd.get("cat")||""));saveConfig();closeSheet();render();
   });
 }
 let SM=null; // saved-meal draft while editing
@@ -3220,9 +3232,9 @@ function smSubmit(fd,form){if(form.id!=="sme-form")return;smSync();const err=$("
 function smBack(){if(!SM)return;FS=null;card.innerHTML=mealEditHTML();sheetSubmit=smSubmit;card.scrollTop=card.scrollHeight}
 // adding to a saved meal goes through the same food search, in its own mode: picks go into the meal, not into a day
 function smOpenFS(view){if(!SM)return;smSync();FS={k:S.nu.cur,m:0,mode:"smeal",view:view,q:"",added:[],raw:false,edit:null};loadFDB();sheetSubmit=fsSubmit;fsShow();if(view==="list")fsResults();else{const q=$("#fq-k");if(q)q.focus()}}
-function smSync(){if(!SM)return;const n=$("#sme-n");if(n)SM.n=n.value;SM.it.forEach((e,i)=>{const el=$("#sme-g"+i);if(el){const v=parseFloat(el.value);if(Number.isFinite(v))e.g=r1(v)}})}
+function smSync(){if(!SM)return;const n=$("#sme-n"),ct=$('#sme-form input[name="smcat"]:checked');if(n)SM.n=n.value;if(ct)catPut(SM,ct.value);SM.it.forEach((e,i)=>{const el=$("#sme-g"+i);if(el){const v=parseFloat(el.value);if(Number.isFinite(v))e.g=r1(v)}})}
 function mealEditHTML(){const t=vSum(SM.it);
-  return '<h2>تعديل الوجبة الجاهزة</h2><form id="sme-form" class="f" autocomplete="off"><div class="fld"><label for="sme-n">الاسم</label><input id="sme-n" maxlength="50" value="'+esc(SM.n)+'"></div>'+
+  return '<h2>تعديل الوجبة الجاهزة</h2><form id="sme-form" class="f" autocomplete="off"><div class="fld"><label for="sme-n">الاسم</label><input id="sme-n" maxlength="50" value="'+esc(SM.n)+'"></div>'+catSeg(SM.cat,"smcat")+
     '<div class="entries" style="max-height:none">'+SM.it.map((e,i)=>'<div><span dir="auto" style="flex:1;min-width:0">'+esc(eName(e))+(e.f==="q"?' <span class="lbl">· إضافة سريعة</span>':"")+'</span><span class="row" style="gap:6px;flex-wrap:nowrap">'+
       (e.f==="q"?'<span class="num">'+L(kc0(vOf(e.v,e.g)[0]))+'</span><span class="lbl">سعرة</span>':'<input id="sme-g'+i+'" class="ltr qin" type="number" inputmode="decimal" min="0.1" step="any" value="'+e.g+'" aria-label="الوزن بالغرام"><span class="lbl">غ</span>')+
       '<button class="chip-link" type="button" data-act="smItDel" data-i="'+i+'">حذف</button></span></div>').join("")+'</div>'+
@@ -3290,9 +3302,9 @@ function vNutSet(){
   s+=hkHTML();
   // manage
   const fs=Object.values(N.foods),rs=Object.values(N.recipes),ms=Object.values(N.meals);
-  s+='<section class="panel sec"><div class="sec-h"><h2>أطعمتك</h2><button class="btn sm" data-act="cfNew2">طعام جديد</button></div>'+(fs.length?'<div class="exl">'+fs.map(c=>'<button class="exi" data-act="cfEdit" data-id="'+c.id+'"><span>'+esc(c.n)+'</span><span class="lbl">'+L(kc0(+c.v[0]))+' سعرة / 100 غ</span></button>').join("")+'</div>':'<p class="muted small" style="margin:0">أضف هنا ما ليس في القائمة من ملصقه، مثل البروتين الذي تستخدمه.</p>')+'</section>';
-  s+='<section class="panel sec"><div class="sec-h"><h2>وصفاتك</h2><button class="btn sm" data-act="rcNew">وصفة جديدة</button></div>'+(rs.length?'<div class="exl">'+rs.map(r=>{const rv=recipeV(r);return '<button class="exi" data-act="rcEdit" data-id="'+r.id+'"><span>'+esc(r.n)+'</span><span class="lbl">'+r.it.length+' مكونات · '+L(kc0(rv.v[0]))+' سعرة / 100 غ</span></button>'}).join("")+'</div>':'<p class="muted small" style="margin:0">الأكلات العراقية المركبة كالمرق والدولمة والكبة ليست في قاعدة USDA. سجّل مكوناتها مرة واحدة بأوزانها ووزن القدر بعد الطبخ، ثم تزن صحنك وتختارها كأي طعام.</p>')+'</section>';
-  if(ms.length)s+='<section class="panel sec"><div class="sec-h"><h2>وجباتك الجاهزة</h2></div><div class="exl">'+ms.map(m=>'<div class="exi"><span>'+esc(m.n)+' <span class="lbl">'+m.it.length+' أصناف · '+L(kc0(vSum(m.it)[0]))+' سعرة</span></span><span class="row" style="gap:14px;flex-wrap:nowrap"><button class="chip-link" data-act="smEdit" data-id="'+m.id+'">تعديل</button><button class="chip-link" data-act="smDel" data-id="'+m.id+'">حذف</button></span></div>').join("")+'</div></section>';
+  s+='<section class="panel sec"><div class="sec-h"><h2>أطعمتك</h2><button class="btn sm" data-act="cfNew2">طعام جديد</button></div>'+(fs.length?'<div class="exl">'+fs.map(c=>'<button class="exi" data-act="cfEdit" data-id="'+c.id+'"><span>'+esc(c.n)+catTag(c.cat)+'</span><span class="lbl">'+L(kc0(+c.v[0]))+' سعرة / 100 غ</span></button>').join("")+'</div>':'<p class="muted small" style="margin:0">أضف هنا ما ليس في القائمة من ملصقه، مثل البروتين الذي تستخدمه.</p>')+'</section>';
+  s+='<section class="panel sec"><div class="sec-h"><h2>وصفاتك</h2><button class="btn sm" data-act="rcNew">وصفة جديدة</button></div>'+(rs.length?'<div class="exl">'+rs.map(r=>{const rv=recipeV(r);return '<button class="exi" data-act="rcEdit" data-id="'+r.id+'"><span>'+esc(r.n)+catTag(r.cat)+'</span><span class="lbl">'+r.it.length+' مكونات · '+L(kc0(rv.v[0]))+' سعرة / 100 غ</span></button>'}).join("")+'</div>':'<p class="muted small" style="margin:0">الأكلات العراقية المركبة كالمرق والدولمة والكبة ليست في قاعدة USDA. سجّل مكوناتها مرة واحدة بأوزانها ووزن القدر بعد الطبخ، ثم تزن صحنك وتختارها كأي طعام.</p>')+'</section>';
+  if(ms.length)s+='<section class="panel sec"><div class="sec-h"><h2>وجباتك الجاهزة</h2></div><div class="exl">'+ms.map(m=>'<div class="exi"><span>'+esc(m.n)+catTag(m.cat)+' <span class="lbl">'+m.it.length+' أصناف · '+L(kc0(vSum(m.it)[0]))+' سعرة</span></span><span class="row" style="gap:14px;flex-wrap:nowrap"><button class="chip-link" data-act="smEdit" data-id="'+m.id+'">تعديل</button><button class="chip-link" data-act="smDel" data-id="'+m.id+'">حذف</button></span></div>').join("")+'</div></section>';
   return s;
 }
 function compLine(){
@@ -4567,6 +4579,7 @@ document.addEventListener("click",e=>{
     case "fsBack":if(FS){FS.view=FS.mode==="recipe"&&(!FS.f||FS.rEditI!=null)?"recipe":"list";FS.rEditI=null;FS.edit=null;FS.f=null;fsShow()}break;
     case "rcEditIt":{if(!FS||!RD)break;rcSync();const i=+b.dataset.i,e2=RD.it[i];if(!e2)break;const f=food(e2.f)||foodOr(e2);Object.assign(FS,{view:"food",f:f,fid:e2.f,ui:0,qty:+e2.g,edit:null,rEditI:i});fsShow();break}
     case "smEdit":openMealEdit(id);break;
+    case "fsCat":if(FS){FS.cat=b.dataset.c||"";fsResults()}break;
     case "smAddF":smOpenFS("list");break;
     case "smAddQ":smOpenFS("quick");break;
     case "smBack":smBack();break;
