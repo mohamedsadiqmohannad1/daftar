@@ -600,6 +600,12 @@ textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(
 .nrow .nn{text-align:right;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nrow .nk{font-family:var(--f-num);font-weight:500;white-space:nowrap}
 .nrow .nm2{grid-column:1/-1;font-size:12px;color:var(--muted)}
+.ngrp{display:flex;flex-direction:column;gap:6px}
+.ngrp>.nrow .nn::before{content:"▸";display:inline-block;margin-inline-end:6px;color:var(--accent);transition:transform .15s}
+.ngrp.open>.nrow .nn::before{transform:rotate(90deg)}
+.ngrp.open>.nrow{border-color:var(--accent)}
+.ngrp-in{display:flex;flex-direction:column;gap:6px;padding-inline-start:14px;border-inline-start:2px solid var(--line);margin-inline-start:8px}
+.ngrp-in .nrow{padding:8px 12px}
 .nadd{border:1px dashed var(--line);background:transparent;border-radius:12px;padding:10px;color:var(--accent);font-weight:500;width:100%}
 .nadd:hover{border-color:var(--accent)}
 .erow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
@@ -2928,6 +2934,17 @@ function nRow(e){
   const v=vOf(e.v,e.g),q=e.f==="q";
   return '<button class="nrow" data-act="nEdit" data-id="'+e.id+'"><span class="nn" dir="auto">'+esc(eName(e))+'</span><span class="nk">'+L(kc0(v[0]))+' <span class="u lbl">سعرة</span></span><span class="nm2">'+(q?"":L(num(+e.g,1))+' غ · ')+macLine(v)+'</span></button>';
 }
+const NGOPEN=new Set();
+function nGroupHTML(es){
+  const g=es[0],t=vSum(es),op=NGOPEN.has(g.gp);
+  return '<div class="ngrp'+(op?" open":"")+'"><button class="nrow" data-act="nGrp" data-g="'+esc(g.gp)+'" aria-expanded="'+op+'"><span class="nn" dir="auto">'+esc(g.gn||"وجبة")+'</span><span class="nk">'+L(kc0(t[0]))+' <span class="u lbl">سعرة</span></span><span class="nm2">'+(es.length===1?"صنف واحد":es.length===2?"صنفان":es.length+" أصناف")+' · '+macLine(t)+'</span></button>'+
+    (op?'<div class="ngrp-in">'+es.map(nRow).join("")+'<div class="row" style="gap:16px"><span class="lbl">التعديل والحذف هنا لهذا اليوم فقط، والوجبة المحفوظة لا تتغير.</span><button class="chip-link" data-act="nGrpDel" data-g="'+esc(g.gp)+'">حذف '+esc(g.gn||"الوجبة")+' من اليوم</button></div></div>':"")+'</div>';
+}
+function nListHTML(me){
+  const seen=new Set();let h="";
+  me.forEach(e=>{if(!e.gp){h+=nRow(e);return}if(seen.has(e.gp))return;seen.add(e.gp);h+=nGroupHTML(me.filter(x=>x.gp===e.gp))});
+  return h;
+}
 function macBox(lbl,got,tg,cls){
   const p=tg>0?Math.min(1,got/tg):0;
   return '<div style="--mc:var('+cls+')"><span class="lbl">'+lbl+'</span><b>'+L(num(got,0)+(tg>0?" / "+num(tg,0):""))+' <span class="u lbl">غ</span></b><span class="bar"><i style="width:'+Math.round(p*100)+'%"></i></span></div>';
@@ -2959,7 +2976,7 @@ function vNut(){
   let meals='';
   MEALS.forEach((mn,m)=>{const me=its.filter(e=>(+e.m||0)===m),mt=vSum(me),ym=y?(y.it||[]).filter(e=>(+e.m||0)===m):[];
     meals+='<section class="nmeal"><div class="nmeal-h"><h3>'+mn+'</h3>'+(me.length?'<span class="gsc">'+L(kc0(mt[0]))+' سعرة</span>':"")+'<button class="iconbtn sm2" data-act="nAdd" data-m="'+m+'" aria-label="إضافة إلى '+mn+'">+</button></div>'+
-      (me.length?'<div class="hlist">'+me.map(nRow).join("")+'</div>':'<button class="nadd" data-act="nAdd" data-m="'+m+'">إضافة طعام</button>')+
+      (me.length?'<div class="hlist">'+nListHTML(me)+'</div>':'<button class="nadd" data-act="nAdd" data-m="'+m+'">إضافة طعام</button>')+
       '<div class="row" style="gap:16px"><button class="chip-link" data-act="nQuick" data-m="'+m+'">سعرات سريعة</button>'+(!me.length&&ym.length?'<button class="chip-link" data-act="nCopy" data-m="'+m+'">نسخ '+mn+' أمس ('+ym.length+')</button>':"")+(me.length>1?'<button class="chip-link" data-act="nSaveMeal" data-m="'+m+'">حفظ كوجبة جاهزة</button>':"")+'</div></section>'});
   // status
   const stt='<section class="panel sec"><div class="sec-h"><h2>حالة تسجيل اليوم</h2></div><div class="row"><button class="nchip'+(d.st==="done"?" on":"")+'" data-act="nSt" data-v="done">اكتمل التسجيل</button><button class="nchip'+(d.st==="part"?" on":"")+'" data-act="nSt" data-v="part">يوم ناقص</button></div>'+
@@ -3042,7 +3059,7 @@ function fsResults(){
   const q=FS.q.trim();let h="";
   if(!q){
     const ml=FS.mode==="log"?Object.values(NUT().meals):[],own=Object.values(NUT().recipes).map(r=>"r:"+r.id).concat(Object.values(NUT().foods).map(c=>"c:"+c.id));
-    const mlH=x=>{const t=vSum(x.it);return '<div class="fsrow"><button class="fsi" data-act="fsMeal" data-id="'+x.id+'"><span class="t"><b>'+esc(x.n)+'</b><span>'+x.it.length+' أصناف · تُضاف كلها</span></span><span class="k">'+L(kc0(t[0]))+' سعرة</span></button><button class="iconbtn sm2" data-act="smEdit" data-id="'+x.id+'" aria-label="تعديل '+esc(x.n)+'">'+ICON.edit+'</button></div>'};
+    const mlH=x=>{const t=vSum(x.it);return '<div class="fsrow"><button class="fsi" data-act="fsMeal" data-id="'+x.id+'"><span class="t"><b>'+esc(x.n)+'</b><span>'+x.it.length+' أصناف · تُضاف كوجبة واحدة</span></span><span class="k">'+L(kc0(t[0]))+' سعرة</span></button><button class="iconbtn sm2" data-act="smEdit" data-id="'+x.id+'" aria-label="تعديل '+esc(x.n)+'">'+ICON.edit+'</button></div>'};
     if(ml.length||own.length){
       const anyCat=ml.some(x=>catName(x.cat))||own.some(f=>catName(catOfF(f)));
       if(!anyCat)h+='<div class="fsh">وجباتك وأطعمتك</div><p class="lbl" style="margin:0 0 6px">صنّف أكلاتك من زر التعديل بجانب كل واحدة، فتظهر هنا مقسّمة.</p>'+ml.map(mlH).join("")+own.map(f=>fsItem(f,{nt:1})).join("");
@@ -3123,7 +3140,7 @@ function fsSubmit(fd,form){
     if(FS.mode==="smeal"){if(SM)SM.it.push({f:FS.fid,n:FS.f.n,g:r1(g),v:FS.f.v.slice()});smBack();return}
     if(FS.mode==="recipe"){if(FS.rEditI!=null&&RD.it[FS.rEditI])RD.it[FS.rEditI].g=r1(g);else RD.it.push({f:FS.fid,n:FS.f.n,g:r1(g),v:FS.f.v.slice()});FS.rEditI=null;FS.view="recipe";fsShow();return}
     const m=+(fd.get("m")||FS.m)||0;
-    if(FS.edit){const d=S.nutri[FS.k],e=d&&(d.it||[]).find(x=>x.id===FS.edit);if(e){e.g=r1(g);e.m=m;saveN(FS.k)}closeSheet();FS=null;render();return}
+    if(FS.edit){const d=S.nutri[FS.k],e=d&&(d.it||[]).find(x=>x.id===FS.edit);if(e){if((+e.m||0)!==m){delete e.gp;delete e.gn;delete e.sm}e.g=r1(g);e.m=m;saveN(FS.k)}closeSheet();FS=null;render();return}
     addEntry(FS.k,{id:uid(),f:FS.fid,n:FS.f.n,g:r1(g),m:m,v:FS.f.v.slice()});FS.m=m;FS.added.push(FS.f.n);FS.view="list";FS.q="";fsShow();render();return;
   }
   if(id==="fs-quick"){
@@ -3132,7 +3149,7 @@ function fsSubmit(fd,form){
     if(!Number.isFinite(kc)||kc<=0||kc>10000){err.textContent=auto?"أدخل البروتين أو الكربوهيدرات أو الدهون، أو اكتب السعرات.":"أدخل السعرات رقماً بين 1 و 10000.";err.hidden=false;return}
     const v=[Math.round(kc*10)/10,P,Cb,Ft,num2("fb")],n=String(fd.get("n")||"").trim()||"إضافة سريعة",m=+(fd.get("m")||0)||0;
     if(FS.mode==="smeal"){if(SM)SM.it.push(Object.assign({f:"q",n:n,g:100,v:v},auto?{ka:1}:{}));smBack();return}
-    if(FS.edit){const d=S.nutri[FS.k],e=d&&(d.it||[]).find(x=>x.id===FS.edit);if(e){e.v=v;e.n=n;e.m=m;if(auto)e.ka=1;else delete e.ka;saveN(FS.k)}closeSheet();FS=null;render();return}
+    if(FS.edit){const d=S.nutri[FS.k],e=d&&(d.it||[]).find(x=>x.id===FS.edit);if(e){if((+e.m||0)!==m){delete e.gp;delete e.gn;delete e.sm}e.v=v;e.n=n;e.m=m;if(auto)e.ka=1;else delete e.ka;saveN(FS.k)}closeSheet();FS=null;render();return}
     addEntry(FS.k,Object.assign({id:uid(),f:"q",n:n,g:100,m:m,v:v},auto?{ka:1}:{}));FS.added.push(n);FS.m=m;FS.view="list";fsShow();render();return;
   }
   if(id==="fs-unit"){
@@ -3219,8 +3236,8 @@ function rcSave(fd){
 function openSaveMeal(k,m){
   const d=S.nutri[k],me=d?(d.it||[]).filter(e=>(+e.m||0)===m):[];if(!me.length)return;
   openSheet('<h2>حفظ كوجبة جاهزة</h2><form class="f" id="sm-form"><div class="fld"><label for="sm-n">الاسم</label><input id="sm-n" name="n" maxlength="50" required placeholder="مثال: فطوري المعتاد" value="'+esc(MEALS[m])+'"></div>'+catSeg("","cat")+
-    '<p class="lbl" style="margin:0">'+me.length+' أصناف بأوزانها الحالية. تظهر في البحث فتضيفها كلها بضغطة.</p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
-    const n=String(fd.get("n")||"").trim();if(!n)return;const id=uid();NUT().meals[id]={id:id,n:n,it:me.map(e=>Object.assign({f:e.f,n:e.n,g:e.g,v:e.v},e.ka?{ka:1}:{}))};catPut(NUT().meals[id],String(fd.get("cat")||""));saveConfig();closeSheet();render();
+    '<p class="lbl" style="margin:0">'+me.length+' أصناف بأوزانها الحالية. تظهر في البحث فتضيفها بضغطة كوجبة واحدة، وأصناف اليوم تُجمع تحت اسمها أيضاً.</p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
+    const n=String(fd.get("n")||"").trim();if(!n)return;const id=uid();NUT().meals[id]={id:id,n:n,it:me.map(e=>Object.assign({f:e.f,n:e.n,g:e.g,v:e.v},e.ka?{ka:1}:{}))};catPut(NUT().meals[id],String(fd.get("cat")||""));saveConfig();const gp=uid();me.forEach(e=>{e.gp=gp;e.gn=n;e.sm=id});saveN(k);closeSheet();render();
   });
 }
 let SM=null; // saved-meal draft while editing
@@ -4564,6 +4581,8 @@ document.addEventListener("click",e=>{
     case "nEdit":openEntry(S.nu.cur,id);break;
     case "nCopy":{const k=S.nu.cur,m=+b.dataset.m||0,y=S.nutri[addD(k,-1)];if(!y)break;const src=(y.it||[]).filter(e=>(+e.m||0)===m);if(!src.length)break;const d=nDay(k);src.forEach(e=>d.it.push(Object.assign(JSON.parse(JSON.stringify(e)),{id:uid()})));saveN(k);render();break}
     case "nSaveMeal":openSaveMeal(S.nu.cur,+b.dataset.m||0);break;
+    case "nGrp":{const g=b.dataset.g;if(NGOPEN.has(g))NGOPEN.delete(g);else NGOPEN.add(g);render();break}
+    case "nGrpDel":{const k=S.nu.cur,g=b.dataset.g,d=S.nutri[k];if(!d)break;if(confirmArm[a+g]){delete confirmArm[a+g];d.it=(d.it||[]).filter(e=>e.gp!==g);NGOPEN.delete(g);saveN(k);render()}else{confirmArm[a+g]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a+g];if(b.isConnected)b.textContent="حذف من اليوم"},4000)}break}
     case "nSt":{const k=S.nu.cur,d=nDay(k),v=b.dataset.v;if(d.st===v)delete d.st;else d.st=v;saveN(k);syncLogHabit(k);render();break}
     case "nAct":openAct(b.dataset.k||S.nu.cur);break;
     case "nActDel":{const k=b.dataset.k||S.nu.cur,d=S.nutri[k];if(d){d.act=(d.act||[]).filter(a=>a.id!==id);saveN(k);render()}break}
@@ -4585,7 +4604,7 @@ document.addEventListener("click",e=>{
     case "smBack":smBack();break;
     case "smItDel":if(SM){smSync();SM.it.splice(+b.dataset.i,1);card.innerHTML=mealEditHTML()}break;
     case "fsQuick":if(FS){FS.view="quick";FS.edit=null;fsShow()}break;
-    case "fsMeal":{const ml=NUT().meals[id];if(!FS||!ml)break;const d=nDay(FS.k);ml.it.forEach(e=>d.it.push(Object.assign({id:uid(),f:e.f,n:e.n,g:e.g,m:FS.m,v:e.v},e.ka?{ka:1}:{})));saveN(FS.k);FS.added.push(ml.n);fsShow();render();break}
+    case "fsMeal":{const ml=NUT().meals[id];if(!FS||!ml)break;const d=nDay(FS.k),gp=uid();ml.it.forEach(e=>d.it.push(Object.assign({id:uid(),f:e.f,n:e.n,g:e.g,m:FS.m,v:e.v,gp:gp,gn:ml.n,sm:ml.id},e.ka?{ka:1}:{})));saveN(FS.k);FS.added.push(ml.n);fsShow();render();break}
     case "nDelEntry":{if(!FS||!FS.edit)break;const d=S.nutri[FS.k];if(d){d.it=(d.it||[]).filter(e=>e.id!==FS.edit);saveN(FS.k)}closeSheet();FS=null;render();break}
     case "fuDel":{if(!FS)break;const g0=fsGrams(),N=NUT(),uk=ukey(FS.fid),list=(Array.isArray(N.units[uk])?N.units[uk]:[]).filter(x=>x&&x.l&&+x.g>0);list.splice(+b.dataset.i,1);if(list.length)N.units[uk]=list;else delete N.units[uk];saveConfig();const nf=food(FS.fid);FS.f=nf||Object.assign({},FS.f,{u:userUnits(FS.fid)});FS.ui=0;FS.qty=g0>0?r1(g0):FS.qty;fsShow();break}
     case "cfNew":openCustomFood(null,true);break;
