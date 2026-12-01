@@ -3239,7 +3239,7 @@ function mealEditHTML(){const t=vSum(SM.it);
       (e.f==="q"?'<span class="num">'+L(kc0(vOf(e.v,e.g)[0]))+'</span><span class="lbl">سعرة</span>':'<input id="sme-g'+i+'" class="ltr qin" type="number" inputmode="decimal" min="0.1" step="any" value="'+e.g+'" aria-label="الوزن بالغرام"><span class="lbl">غ</span>')+
       '<button class="chip-link" type="button" data-act="smItDel" data-i="'+i+'">حذف</button></span></div>').join("")+'</div>'+
     '<div class="row" style="gap:6px"><button class="btn sm" type="button" data-act="smAddF">إضافة مكوّن</button><button class="btn sm" type="button" data-act="smAddQ">إضافة سريعة</button></div>'+
-    '<p class="lbl" style="margin:0">المجموع الحالي '+L(kc0(t[0]))+' سعرة.</p><p class="err" id="sme-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>';
+    '<p class="lbl" style="margin:0">المجموع الحالي '+L(kc0(t[0]))+' سعرة.</p><p class="err" id="sme-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn sm danger" type="button" data-act="smDelE">حذف الوجبة</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>';
 }
 function openAct(k){
   openSheet('<h2>إضافة سباحة</h2><form class="f" id="ac-form" autocomplete="off"><div class="fld"><label for="ac-c">النوع</label><select id="ac-c" name="c" class="sel">'+ACTS[0][1].map(a=>'<option value="'+a[0]+'">'+esc(a[2])+' · '+a[1]+' MET</option>').join("")+'</select></div>'+
@@ -4579,6 +4579,7 @@ document.addEventListener("click",e=>{
     case "fsBack":if(FS){FS.view=FS.mode==="recipe"&&(!FS.f||FS.rEditI!=null)?"recipe":"list";FS.rEditI=null;FS.edit=null;FS.f=null;fsShow()}break;
     case "rcEditIt":{if(!FS||!RD)break;rcSync();const i=+b.dataset.i,e2=RD.it[i];if(!e2)break;const f=food(e2.f)||foodOr(e2);Object.assign(FS,{view:"food",f:f,fid:e2.f,ui:0,qty:+e2.g,edit:null,rEditI:i});fsShow();break}
     case "smEdit":openMealEdit(id);break;
+    case "smDelE":{if(!SM)break;if(confirmArm.smDelE){delete confirmArm.smDelE;delete NUT().meals[SM.id];saveConfig();SM=null;FS=null;closeSheet();render()}else{confirmArm.smDelE=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm.smDelE;if(b.isConnected)b.textContent="حذف الوجبة"},4000)}break}
     case "smAddF":smOpenFS("list");break;
     case "smAddQ":smOpenFS("quick");break;
     case "smBack":smBack();break;
