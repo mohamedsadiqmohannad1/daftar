@@ -2566,14 +2566,15 @@ function exMenuHTML(w,ei){
     (ei<w.ex.length-1?'<button class="btn" data-act="exUp" data-e="'+ei+'" data-n="1">تحريك للأسفل</button>':"")+
     '<button class="btn" data-act="restNow" data-e="'+ei+'">بدء مؤقت الراحة ('+fmtS(+e.rest||S.gym.rest)+')</button>'+
     (e.sets.length>1?'<button class="btn" data-act="setDel" data-e="'+ei+'">حذف آخر جولة</button>':"")+
-    '<button class="btn danger" data-act="exRm" data-e="'+ei+'">إزالة التمرين من هذه الجلسة</button>'+
+    '<button class="btn danger" data-act="exRm" data-e="'+ei+'">إزالة التمرين'+(w.ntpl?' من هذه الجلسة':'')+'</button>'+
     '<button class="btn" data-act="closeSheet">إغلاق</button></div>';
 }
 function openWoMenu(w){
   openSheet('<h2>خيارات الجلسة</h2><form class="f" id="wm-form"><div class="fld"><label for="wm-name">اسم الجلسة</label><input id="wm-name" name="name" maxlength="60" value="'+esc(w.gname)+'"></div>'+
     '<button class="btn" type="button" data-act="woEditLive">تعديل كل الجولات</button>'+
+    (findG(w.gid)?'<label class="chk"><input type="checkbox" name="tpl"'+(w.ntpl?"":" checked")+'> احفظ تعديلات التمارين والجولات في قالب <bdi>'+esc(findG(w.gid).name)+'</bdi></label><p class="lbl" style="margin:0">الإضافة والحذف والترتيب وعدد الجولات تنتقل للقالب فوراً. الأوزان والعدات لا تغيّر القالب.</p>':"")+
     '<div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إغلاق</button></div></form>',fd=>{
-    const a=activeWo();if(a){const n=String(fd.get("name")||"").trim();if(n){a.gname=n;saveWo(a.id)}}closeSheet();render();
+    const a=activeWo();if(a){const n=String(fd.get("name")||"").trim();if(n)a.gname=n;if(findG(a.gid)){const on=!!fd.get("tpl");if(on){delete a.ntpl}else a.ntpl=1;saveWo(a.id);if(on)tplSync(a)}else saveWo(a.id)}closeSheet();render();
   });
 }
 function vGym(){
@@ -2656,8 +2657,15 @@ function openGymSet(){
     saveConfig();closeSheet();render();wakeSync();
   });
 }
+function tplSync(w){
+  if(!w||w.end||w.ntpl)return;const g=findG(w.gid);if(!g)return;
+  const old=g.ex||[],nx=w.ex.map(x=>{let t=old.find(e=>e.id===x.eid);
+    if(!t){const d=exDef(x.eid);t=d?JSON.parse(JSON.stringify(d)):{id:x.eid,name:x.name};if(!d){if(+x.rest)t.rest=+x.rest;if(x.k)t.k=x.k}}
+    t.sets=Math.max(1,x.sets.length);return t});
+  g.ex=nx;saveConfig();
+}
 function openAddEx(){
-  const all=[];S.gym.groups.forEach(g=>g.ex.forEach(e=>all.push({g:g,e:e})));
+  const all=[],seen=new Set();S.gym.groups.forEach(g=>g.ex.forEach(e=>{if(!seen.has(e.id)){seen.add(e.id);all.push({g:g,e:e})}}));
   openSheet('<h2>إضافة تمرين للجلسة</h2><form class="f" id="ax-form">'+(all.length?'<div class="fld"><label for="ax-sel">من تمارينك</label><select id="ax-sel" name="sel" class="sel"><option value="">اختر تمريناً…</option>'+all.map(x=>'<option value="'+x.e.id+'">'+esc(x.e.name)+' · '+esc(x.g.name)+'</option>').join("")+'</select></div>':"")+
     '<div class="fld"><label for="ax-new">'+(all.length?"أو اسم تمرين جديد":"اسم التمرين")+'</label><input id="ax-new" name="nw" maxlength="60"></div>'+
     '<p class="err" id="ax-err" hidden></p><div class="row"><button class="btn pri" type="submit">إضافة</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
@@ -2666,7 +2674,7 @@ function openAddEx(){
     if(sel){const f=all.find(x=>x.e.id===sel);if(f)ex={eid:f.e.id,name:f.e.name,rest:+f.e.rest||null,n:+f.e.sets||3,k:f.e.k||""}}
     else if(nw)ex={eid:uid(),name:nw,rest:null,n:3};
     if(!ex){const er=$("#ax-err");er.textContent="اختر تمريناً أو اكتب اسماً.";er.hidden=false;return}
-    w.ex.push({eid:ex.eid,name:ex.name,rest:ex.rest,k:ex.k||"",sets:Array.from({length:ex.n},()=>({w:"",r:"",done:false}))});saveWo(w.id);closeSheet();render();
+    w.ex.push({eid:ex.eid,name:ex.name,rest:ex.rest,k:ex.k||"",sets:Array.from({length:ex.n},()=>({w:"",r:"",done:false}))});saveWo(w.id);tplSync(w);closeSheet();render();
   });
 }
 let WE=null; // draft of a finished session being edited
@@ -2690,7 +2698,7 @@ function woEditSubmit(){
     for(const e of WE.ex)for(const st of e.sets){if(st.done&&!(+st.r>0))return bad("كل جولة منجزة تحتاج عدداً أكبر من صفر، أو احذفها.");if(st.done&&(st.w===""||!(+st.w>=0)))st.w="0"}
     const cur=S.wos[WE.id];if(!cur||cur.end){WE=null;closeSheet();render();return}
     cur.gname=WE.gname.trim();cur.ex=WE.ex.filter(e=>e.sets.length).map(e=>{const o=Object.assign({},e);delete o._live;return o});
-    saveWo(cur.id);WE=null;closeSheet();render();return}
+    saveWo(cur.id);tplSync(cur);WE=null;closeSheet();render();return}
   if(!WE.gname.trim())return bad("اكتب اسم الجلسة.");if(!/^\d{4}-\d{2}-\d{2}$/.test(WE.date)||WE.date>todayK())return bad("اختر يوماً حتى اليوم.");
   if(!(WE._min>=1&&WE._min<=300))return bad("المدة من 1 إلى 300 دقيقة.");
   for(const e of WE.ex)for(const st of e.sets){if(!(+st.r>0))return bad("كل جولة تحتاج عدد عدات أكبر من صفر، أو احذفها.");if(st.w===""||!(+st.w>=0))st.w="0"}
@@ -4467,8 +4475,8 @@ document.addEventListener("click",e=>{
         const allD=ex.sets.every(q=>q.done),tx=allD?exTx(ex):0;
         if(tx>0){const nx=nextEx(w,ei);if(nx)startRest(tx,nx.name);else stopRest()}else startRest(+ex.rest||S.gym.rest)}else{st.done=false;delete st.t}
       saveWo(w.id);render();break}
-    case "setAdd":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex){ex.sets.push({w:"",r:"",done:false});saveWo(w.id);render()}break}
-    case "setDel":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex&&ex.sets.length>1){ex.sets.pop();saveWo(w.id);closeSheet();render()}break}
+    case "setAdd":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex){ex.sets.push({w:"",r:"",done:false});saveWo(w.id);tplSync(w);render()}break}
+    case "setDel":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex&&ex.sets.length>1){ex.sets.pop();saveWo(w.id);tplSync(w);closeSheet();render()}break}
     case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest);closeSheet();render();break}
     case "rtAdj":if(TMR){TMR.end+=(+b.dataset.n)*1000;TMR.total=Math.max(TMR.total,TMR.end-Date.now());if(TMR.end>Date.now())TMR.done=false;saveTmr();tickRest()}break;
     case "rtSkip":stopRest();render();break;
@@ -4497,9 +4505,9 @@ document.addEventListener("click",e=>{
     case "woMenu":{const w=activeWo();if(w)openWoMenu(w);break}
     case "exMenu":{const w=activeWo();if(w&&w.ex[+b.dataset.e])openSheet(exMenuHTML(w,+b.dataset.e),null);break}
     case "exNoteOpen":{NOTE_OPEN.add(b.dataset.eid);closeSheet();render(true);const f=$("#xn-"+b.dataset.eid);if(f)f.focus();break}
-    case "exUp":{const w=activeWo(),i=+b.dataset.e,j=i+(+b.dataset.n);if(!w||!w.ex[i]||!w.ex[j])break;const t2=w.ex[i];w.ex[i]=w.ex[j];w.ex[j]=t2;saveWo(w.id);closeSheet();render();break}
+    case "exUp":{const w=activeWo(),i=+b.dataset.e,j=i+(+b.dataset.n);if(!w||!w.ex[i]||!w.ex[j])break;const t2=w.ex[i];w.ex[i]=w.ex[j];w.ex[j]=t2;saveWo(w.id);tplSync(w);closeSheet();render();break}
     case "woEditLive":{const w=activeWo();if(!w)break;if(w.ex.some(x=>x.sets.some(q=>q.run))){closeSheet();showBanner("أوقف مؤقت الجولة أولاً، ثم افتح تعديل الجولات.");break}openWoEdit(w,true);break}
-    case "exRm":{const w=activeWo(),ei=+b.dataset.e;if(!w||!w.ex[ei])break;if(confirmArm.exRm===ei){delete confirmArm.exRm;w.ex.splice(ei,1);saveWo(w.id);closeSheet();render()}else{confirmArm.exRm=ei;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm.exRm},4000)}break}
+    case "exRm":{const w=activeWo(),ei=+b.dataset.e;if(!w||!w.ex[ei])break;if(confirmArm.exRm===ei){delete confirmArm.exRm;w.ex.splice(ei,1);saveWo(w.id);tplSync(w);closeSheet();render()}else{confirmArm.exRm=ei;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm.exRm},4000)}break}
     case "gmNav":{let m=S.gm.m+(+b.dataset.n),y=S.gm.y;if(m<0){m=11;y--}if(m>11){m=0;y++}const n=new Date();if(y>n.getFullYear()||(y===n.getFullYear()&&m>n.getMonth()))break;S.gm={y:y,m:m};render();break}
     case "gAll":S.gall=!S.gall;render();break;
     case "dayOff":{const d=ensureDay(S.cur);if(d.off)delete d.off;else d.off=true;saveDay(S.cur);render();break}
