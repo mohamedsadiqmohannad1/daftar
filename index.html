@@ -2291,6 +2291,10 @@ const KIND_TXT={"":"أوزان وعدات","bw":"وزن الجسم: عدات ف�
 // cardio work rounds: 2024 Adult Compendium of Physical Activities (code in [2]); rest rounds count as light effort
 const CARDIO_M={b:[8.8,"دراجة ثابتة، فترات عالية الشدة","01305"],s:[9.3,"جهاز الدرج","02065"],e:[9.0,"إليبتيكال، جهد عالٍ","02049"],r:[7.3,"تجديف ثابت، جهد عالٍ","02070"],j:[11.0,"نط الحبل","02068"],c:[7.5,"تمرين دائري عالي الشدة","02040"]},CARDIO_REST=3.5;
 const isCd=e=>exKind(e)==="cardio";
+// the same cardio (same name) in the other day groups: one edit changes all of them
+const cdNk=n=>String(n||"").trim().toLowerCase();
+function cdTwins(x,nm){const k=cdNk(nm||x.name),o=[];S.gym.groups.forEach(g=>(g.ex||[]).forEach(y=>{if(y!==x&&y.k==="cardio"&&cdNk(y.name)===k)o.push(y)}));return o}
+function cdSpread(x,oldNm){cdTwins(x,oldNm).forEach(y=>{y.name=x.name;["cw","cr","cn","cm"].forEach(k=>{if(x[k]!==undefined)y[k]=x[k];else delete y[k]})})}
 const cdCfg=e=>({w:Math.max(5,+e.cw||60),r:Math.max(0,+e.cr||0),n:Math.max(0,parseInt(e.cn,10)||0),m:CARDIO_M[e.cm]?e.cm:"b"});
 const cdCopy=e=>e&&e.k==="cardio"?{cw:+e.cw||60,cr:+e.cr||0,cn:+e.cn||0,cm:e.cm||"b"}:{};
 const cdP=n=>nAr(n,"دورة","دورتان","دورات","دورة");
@@ -2671,7 +2675,7 @@ function openExForm(g,e){
     '<div class="cdo f"><div class="three"><div class="fld"><label for="ex-cw">الدورة (ثانية)</label><input class="ltr" id="ex-cw" name="cw" type="number" inputmode="numeric" min="5" max="3600" step="5" value="'+(e&&+e.cw?+e.cw:60)+'"></div>'+
     '<div class="fld"><label for="ex-cr">دورة استراحة (ثانية)</label><input class="ltr" id="ex-cr" name="cr" type="number" inputmode="numeric" min="0" max="1800" step="5" value="'+(e&&+e.cr?+e.cr:"")+'" placeholder="بلا"></div>'+
     '<div class="fld"><label for="ex-cn">عدد الدورات</label><input class="ltr" id="ex-cn" name="cn" type="number" inputmode="numeric" min="0" max="200" step="1" value="'+(e&&+e.cn?+e.cn:"")+'" placeholder="مفتوح"></div></div>'+
-    '<span class="lbl">دورة الاستراحة فارغة: الدورات متتالية بلا استراحة. عدد الدورات فارغ: يستمر حتى تضغط إيقاف. وتقدر تغيّرها داخل الجلسة قبل البدء.</span>'+
+    '<span class="lbl">'+(e&&e.k==="cardio"&&cdTwins(e).length?'التعديل يشمل نفس التمرين في '+(cdTwins(e).length+1)+' مجموعات. ':'')+'دورة الاستراحة فارغة: الدورات متتالية بلا استراحة. عدد الدورات فارغ: يستمر حتى تضغط إيقاف. وتقدر تغيّرها داخل الجلسة قبل البدء.</span>'+
     '<div class="fld"><label for="ex-cm">الجهاز (لحساب الحرق)</label><select id="ex-cm" name="cm" class="sel">'+Object.keys(CARDIO_M).map(k=>'<option value="'+k+'"'+((e&&e.cm||"b")===k?" selected":"")+'>'+CARDIO_M[k][1]+' · '+CARDIO_M[k][0]+' MET</option>').join("")+'</select><span class="lbl">قيم الشدة من جدول Compendium 2024. دورات الاستراحة تُحسب بشدة خفيفة ('+CARDIO_REST+' MET).</span></div></div>'+
     '<div class="two ncd"><div class="fld"><label for="ex-sets">عدد الجولات</label><input class="ltr" id="ex-sets" name="sets" type="number" inputmode="numeric" min="1" max="20" step="1" required value="'+(e?+e.sets||3:3)+'"></div>'+
     '<div class="fld"><label for="ex-rest">الراحة بالثواني</label><input class="ltr" id="ex-rest" name="rest" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(e&&+e.rest?+e.rest:"")+'" placeholder="'+S.gym.rest+'"></div></div>'+
@@ -2700,11 +2704,12 @@ function openExForm(g,e){
       if(!(cw>=5&&cw<=3600)){err.textContent="مدة الدورة من 5 إلى 3600 ثانية.";err.hidden=false;return}
       if(!(cr>=0&&cr<=1800)){err.textContent="دورة الاستراحة من 0 إلى 1800 ثانية.";err.hidden=false;return}
       if(!(cn>=0&&cn<=200)){err.textContent="عدد الدورات من 1 إلى 200، أو اتركه فارغاً.";err.hidden=false;return}}
-    let eid;
+    let eid;const oldNm=cur?cur.name:"";
     if(cur){cur.name=name;cur.sets=sets;if(rest)cur.rest=rest;else delete cur.rest;eid=cur.id}else{const ne={id:uid(),name:name,sets:sets};if(rest)ne.rest=rest;gg.ex.push(ne);eid=ne.id}
     const tgt=gg.ex.find(x=>x.id===eid);if(tgt){const kk=String(fd.get("k")||"");if(KIND_TXT[kk]!==undefined&&kk)tgt.k=kk;else delete tgt.k;tgt.lo=lo;tgt.hi=hi;tgt.step=step;if(tx>0)tgt.tx=tx;else delete tgt.tx;
       if(isC){tgt.sets=1;tgt.cw=cw;if(cr)tgt.cr=cr;else delete tgt.cr;if(cn)tgt.cn=cn;else delete tgt.cn;const cm=String(fd.get("cm")||"b");tgt.cm=CARDIO_M[cm]?cm:"b";delete tgt.rest;delete tgt.tx}else["cw","cr","cn","cm"].forEach(k=>delete tgt[k]);
       if(!cur)exPlace(gg,tgt);
+      if(cur&&isC&&cur.k==="cardio")cdSpread(tgt,oldNm);
       if(!cur&&fd.get("all"))S.gym.groups.forEach(g2=>{if(g2===gg)return;const cp=JSON.parse(JSON.stringify(tgt));cp.id=uid();g2.ex.push(cp);exPlace(g2,cp);if(note.trim())setExNote(cp.id,note)})}
     setExNote(eid,note);saveConfig();closeSheet();render();
   });
@@ -4847,7 +4852,7 @@ document.addEventListener("input",e=>{
   if(id==="wn"){const w=activeWo();if(w){w.note=e.target.value;lastKeep=Date.now();saveWo(w.id)}return}
   if(id&&id.indexOf("xn-")===0){setExNote(id.slice(3),e.target.value);lastKeep=Date.now();return}
   if(id&&id.indexOf("cx-")===0){const w=activeWo();if(!w)return;const p=id.split("-"),ex=w.ex[+p[1]],k=p[2];if(!ex||["cw","cr","cn"].indexOf(k)<0)return;const v=e.target.value===""?0:Math.max(0,parseInt(e.target.value,10)||0);ex[k]=v;lastKeep=Date.now();saveWo(w.id);
-    if(!w.ntpl){const g=findG(w.gid),t=g&&g.ex.find(x=>x.id===ex.eid);if(t&&t.k==="cardio"){if(v>0||k==="cw")t[k]=v||60;else delete t[k];saveConfig()}}return}
+    if(!w.ntpl){const g=findG(w.gid),t=g&&g.ex.find(x=>x.id===ex.eid);if(t&&t.k==="cardio"){if(v>0||k==="cw")t[k]=v||60;else delete t[k];cdSpread(t,t.name);saveConfig()}}return}
   if(id&&id.indexOf("ws-")===0){const w=activeWo();if(!w)return;const p=id.split("-"),ex=w.ex[+p[1]],st=ex&&ex.sets[+p[2]];if(!st)return;st[p[3]]=e.target.value;e.target.classList.remove("need");lastKeep=Date.now();saveWo(w.id);return}
   if(id==="wf-v"||id==="wg-v"){const btn=$(id==="wf-v"?"#wf-btn":"#wg-btn");if(btn){const sv=parseFloat(btn.dataset.saved),v=parseFloat(e.target.value),has=Number.isFinite(sv),same=has&&v===sv;
     btn.disabled=same||e.target.value==="";btn.textContent=same?"محفوظ ✓":has?(id==="wf-v"?"تحديث القراءة":"تحديث الهدف"):(id==="wf-v"?"حفظ القراءة":"حفظ الهدف")}return}
