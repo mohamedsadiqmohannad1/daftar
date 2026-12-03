@@ -2278,6 +2278,9 @@ const pcUrl=()=>{const c=pcCfg(),u=pcClean(c.url);return c.on&&PC_RX.test(u)?u:"
 /* Bark (native app, delivers through Apple) + QStash (free scheduler that calls Bark when the time comes) */
 const bqCfg=()=>S.gym.bq||{};
 const bqKey=()=>{const m=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(bqCfg().bark));return m?m[1]:""};
+// the token box also takes the whole .env block from the Upstash console
+function bqParse(tokText,urlText){const t=String(tokText||""),m=/QSTASH_TOKEN\s*=\s*["']?([^"'\s]+)/.exec(t),u=/QSTASH_URL\s*=\s*["']?([^"'\s]+)/.exec(t);
+  return {tok:m?m[1]:pcClean(t).replace(/^["']|["']$/g,""),url:pcClean(urlText).replace(/^["']|["']$/g,"")||(u?u[1]:"")}}
 const bqTok=()=>pcClean(bqCfg().tok);
 const bqBase=()=>{const u=pcClean(bqCfg().qurl)||"https://qstash.upstash.io";return u.replace(/\/+$/,"")};
 const bqOn=()=>!!(bqCfg().on&&bqKey()&&bqTok());
@@ -2829,7 +2832,7 @@ function openGymSet(){
     S.gym.rest=r;S.gym.wk=wk;S.gym.tr=tr;if(tx>0)S.gym.tx=tx;else delete S.gym.tx;
     const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="duo")S.gym.snd=sk;else delete S.gym.snd;
     if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;
-    {const bk=pcClean(fd.get("bqk")),bt=pcClean(fd.get("bqt")),bu=pcClean(fd.get("bqu")),bon=!!fd.get("bq");
+    {const bk=pcClean(fd.get("bqk")),bp=bqParse(fd.get("bqt"),fd.get("bqu")),bt=bp.tok,bu=bp.url,bon=!!fd.get("bq");
       if(bon&&(!/api\.day\.app\/[A-Za-z0-9]{8,64}/.test(bk)||!bt)){const e=$("#gs-err");e.textContent="لتفعيل Bark ضع رابط Bark ورمز QStash.";e.hidden=false;return}
       if(bon||bk||bt){S.gym.bq={on:bon?1:0,bark:bk,tok:bt};if(bu)S.gym.bq.qurl=bu}}
     {const pu=pcClean(fd.get("pcu")),pk=String(fd.get("pck")||"").trim(),pon=!!fd.get("pc");
@@ -2845,7 +2848,7 @@ function openGymSet(){
 function bqSetHTML(){const c=bqCfg();
   return '<div class="ntbox"><label class="chk"><input type="checkbox" name="bq"'+(c.on?" checked":"")+'><span>إشعارات Bark مع QStash (مجانية): نهاية الراحة والانتقال والمؤقت ودورات الكارديو</span></label>'+
     '<div class="fld"><label for="gs-bqk">رابط Bark (فيه مفتاحك)</label><input class="ltr" id="gs-bqk" name="bqk" value="'+esc(c.bark||"")+'" placeholder="https://api.day.app/…" autocomplete="off" spellcheck="false"></div>'+
-    '<div class="fld"><label for="gs-bqt">QSTASH_TOKEN</label><input class="ltr" id="gs-bqt" name="bqt" value="'+esc(c.tok||"")+'" autocomplete="off" spellcheck="false"></div>'+
+    '<div class="fld"><label for="gs-bqt">QSTASH_TOKEN (أو الصق مربع .env كاملاً)</label><input class="ltr" id="gs-bqt" name="bqt" value="'+esc(c.tok||"")+'" autocomplete="off" spellcheck="false"></div>'+
     '<div class="fld"><label for="gs-bqu">QSTASH_URL (اتركه فارغاً إن لم يختلف)</label><input class="ltr" id="gs-bqu" name="bqu" value="'+esc(c.qurl||"")+'" placeholder="https://qstash.upstash.io" autocomplete="off" spellcheck="false"></div>'+
     '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="bqDiag">تشخيص</button></div><span class="lbl" id="gs-bqmsg" role="status" style="white-space:pre-line"></span>'+
     '<span class="lbl">عند تفعيله يُستعمل بدل Pushcut وntfy.</span></div>'}
@@ -4711,7 +4714,8 @@ document.addEventListener("click",e=>{
       if(m)m.textContent="جارٍ الإرسال…";
       pcSend(u,"دفتر التطور",dl?"تجربة مجدولة: وصلت والشاشة مقفلة.":"تجربة: الإشعارات تعمل.",dl,dl?"dtest"+Date.now():"").then(r=>r.text().then(t=>{if(m)m.textContent=r.ok?(dl?"قُبل الطلب ("+r.status+"). اقفل الهاتف الآن وانتظر 25 ثانية.":"أُرسل ("+r.status+"). يجب أن يصلك الآن."):"رفض الخادم الطلب ("+r.status+"): "+t.slice(0,120)}))
         .catch(()=>{if(m)m.textContent="منع المتصفح الطلب أو لا يوجد إنترنت. إن كان الإنترنت يعمل فخادم Pushcut لا يقبل الطلبات من صفحات الويب، وهذا الطريق لن ينفع."});break}
-    case "bqDiag":{const m=$("#gs-bqmsg"),km=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(($("#gs-bqk")||{}).value)),tok=pcClean(($("#gs-bqt")||{}).value),base=(pcClean(($("#gs-bqu")||{}).value)||"https://qstash.upstash.io").replace(/\/+$/,"");
+    case "bqDiag":{const m=$("#gs-bqmsg"),km=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(($("#gs-bqk")||{}).value)),bp=bqParse(($("#gs-bqt")||{}).value,($("#gs-bqu")||{}).value),tok=bp.tok,base=(bp.url||"https://qstash.upstash.io").replace(/\/+$/,"");
+      if(bp.url&&$("#gs-bqu")&&!pcClean($("#gs-bqu").value))$("#gs-bqu").value=bp.url;if($("#gs-bqt")&&$("#gs-bqt").value!==tok)$("#gs-bqt").value=tok;
       if(!km||!tok){if(m)m.textContent="ضع رابط Bark ورمز QStash أولاً.";break}
       const out=[],say=t=>{out.push(t);if(m)m.textContent=out.join("\n")};say("جارٍ التشخيص…");
       (async()=>{
