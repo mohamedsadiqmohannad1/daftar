@@ -2268,22 +2268,33 @@ function ntSend(topic,sid,at,title,msg,tags){
   return fetch(u,{method:"POST",body:msg,keepalive:true});
 }
 // schedule one notification for the moment `due` (ms); returns false when it is too close to schedule
+/* Pushcut: a native iPhone app; its webhook takes a delay, so the phone is told in advance and the app can stay closed */
+const PC_API="https://api.pushcut.io/v1/";
+const pcCfg=()=>S.gym.pc||{};
+const PC_RX=/^https:\/\/api\.pushcut\.io\/[A-Za-z0-9_-]+\/notifications\/[^\s?#]+$/;
+const pcUrl=()=>{const c=pcCfg();return c.on&&PC_RX.test(c.url||"")?c.url:""};
+const ntOn=()=>!!(pcUrl()||ntTopic());
+function pcSend(url,title,text,delaySec,id){const b={title:title,text:text,isTimeSensitive:true};if(delaySec)b.delay=Math.max(1,Math.round(delaySec))+"s";if(id)b.id=id;
+  return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})}
+function pcDel(id){const k=String(pcCfg().key||"").trim();if(!k)return;fetch(PC_API+"submittedNotifications/"+encodeURIComponent(id)+"?onlyScheduled=true",{method:"DELETE",headers:{"API-Key":k}}).catch(()=>{})}
 function ntAt(sid,due,title,msg,tags){
+  const pu=pcUrl();
+  if(pu){const d=(due-Date.now())/1000;if(d<3)return false;pcSend(pu,title,msg,d,sid).catch(()=>{});NTQ.push({s:sid,a:due,p:1});ntSave();return true}
   const t=ntTopic();if(!t)return false;const at=due-NT_LEAD*1000;if(at-Date.now()<NT_MIN*1000)return false;
   ntSend(t,sid,at,title,msg,tags).catch(()=>{});NTQ.push({s:sid,a:due,t:t});ntSave();return true;
 }
 // cancel the pending notifications whose id starts with `pre` (only ones still in the future)
 function ntCancel(pre){
   const now=Date.now(),keep=[];
-  NTQ.forEach(x=>{if(x.s.indexOf(pre)===0){if(x.a-NT_LEAD*1000>now+500)fetch(NT_BASE+encodeURIComponent(x.t)+"/"+x.s+"/delete",{keepalive:true}).catch(()=>{})}else keep.push(x)});
+  NTQ.forEach(x=>{if(x.s.indexOf(pre)===0){if(x.p){if(x.a>now+500)pcDel(x.s)}else if(x.a-NT_LEAD*1000>now+500)fetch(NT_BASE+encodeURIComponent(x.t)+"/"+x.s+"/delete",{keepalive:true}).catch(()=>{})}else keep.push(x)});
   NTQ=keep;ntSave();
 }
-function ntRest(){ntCancel("r");if(!TMR||!ntTopic())return;
+function ntRest(){ntCancel("r");if(!TMR||!ntOn())return;
   ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة.",TMR.l?"arrow_forward":"stopwatch")}
 // cardio: every work/rest boundary from `from` (phase index) on; open-ended blocks are scheduled in chunks
 const NT_CD_CHUNK=20;
 function ntCardio(e,st,from){
-  if(!ntTopic()||!st||!st.run)return 0;const c=cdCfg(e),cyc=c.w+c.r;let ph=from||0,n=0;
+  if(!ntOn()||!st||!st.run)return 0;const c=cdCfg(e),cyc=c.w+c.r;let ph=from||0,n=0;
   while(n<NT_CD_CHUNK){const k=Math.floor(ph/2),restEnd=ph%2===1;
     if(restEnd&&!c.r){ph++;continue}
     if(c.n&&(k>=c.n||(restEnd&&k>=c.n-1)))break;
@@ -2791,7 +2802,7 @@ function openGymSet(){
     '<label class="chk"><input type="checkbox" name="cd"'+(S.gym.cd!==false?" checked":"")+'><span>نقرة في كل ثانية من آخر 3 ثوانٍ للمؤقت</span></label>'+
     '<label class="chk"><input type="checkbox" name="wl"'+(S.gym.wl!==false?" checked":"")+'><span>إبقاء الشاشة مضاءة أثناء الجلسة</span></label>'+
     '<span class="lbl">الأصوات لا تعمل والآيفون على الوضع الصامت، ولا والشاشة مقفلة أو البرنامج في الخلفية؛ هذا حدّ من الآيفون لتطبيقات الويب. إبقاء الشاشة مضاءة يمنع القفل التلقائي، ويحتاج iOS 18.4 أو أحدث. للتنبيه والشاشة مقفلة فعّل الإشعارات تحت.</span>'+
-    scSetHTML()+ntSetHTML()+
+    pcSetHTML()+scSetHTML()+ntSetHTML()+
     '<div class="fld"><label for="gs-tr">العدات الباقية المستهدفة في كل جولة</label><input class="ltr" id="gs-tr" name="tr" type="number" inputmode="numeric" min="0" max="3" step="1" value="'+TR()+'" style="max-width:140px"><span class="lbl">صفر يعني أن الاقتراح يحسب كل جولة حتى الفشل.</span></div>'+
     '<p class="lbl" style="margin:0">تُستخدم لكل تمرين لم تحدد له راحة خاصة. عند انتهاء المؤقت يصدر البرنامج صوتاً إن كان مفتوحاً على الشاشة.</p>'+
     '<p class="err" id="gs-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
@@ -2802,6 +2813,9 @@ function openGymSet(){
     S.gym.rest=r;S.gym.wk=wk;S.gym.tr=tr;if(tx>0)S.gym.tx=tx;else delete S.gym.tx;
     const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="duo")S.gym.snd=sk;else delete S.gym.snd;
     if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;
+    {const pu=String(fd.get("pcu")||"").trim(),pk=String(fd.get("pck")||"").trim(),pon=!!fd.get("pc");
+      if(pon&&!PC_RX.test(pu)){const e=$("#gs-err");e.textContent="رابط Pushcut غير صحيح. انسخه من صفحة الإشعار في تطبيق Pushcut (Webhook).";e.hidden=false;return}
+      if(pon||pu||pk){S.gym.pc={on:pon?1:0,url:pu};if(pk)S.gym.pc.key=pk}}
     {const scn=String(fd.get("scn")||"").trim()||"Daftar Timer";S.gym.sc={on:fd.get("sc")?1:0,n:scn};if(fd.get("sca"))S.gym.sc.auto=1}
     const nton=!!fd.get("nt"),ntt=String(fd.get("ntt")||"").trim();
     if(nton&&!/^[A-Za-z0-9_-]{8,64}$/.test(ntt)){const e=$("#gs-err");e.textContent="اسم القناة من 8 إلى 64 حرفاً إنجليزياً أو رقماً، بلا مسافات.";e.hidden=false;return}
@@ -2809,6 +2823,13 @@ function openGymSet(){
     saveConfig();closeSheet();render();wakeSync();
   });
 }
+function pcSetHTML(){const c=pcCfg();
+  return '<div class="ntbox"><label class="chk"><input type="checkbox" name="pc"'+(c.on?" checked":"")+'><span>إشعارات Pushcut عند نهاية الراحة والانتقال والمؤقت ودورات الكارديو</span></label>'+
+    '<div class="fld"><label for="gs-pcu">رابط Webhook للإشعار</label><input class="ltr" id="gs-pcu" name="pcu" value="'+esc(c.url||"")+'" placeholder="https://api.pushcut.io/…/notifications/Daftar" autocomplete="off" spellcheck="false"></div>'+
+    '<div class="fld"><label for="gs-pck">مفتاح API (اختياري، لإلغاء الإشعار إذا أوقفت المؤقت)</label><input class="ltr" id="gs-pck" name="pck" value="'+esc(c.key||"")+'" autocomplete="off" spellcheck="false"></div>'+
+    '<ol class="lbl ntsteps"><li>في Pushcut افتح Notifications واضغط +، وسمّه Daftar واحفظ.</li><li>افتح الإشعار وانسخ رابط Webhook، والصقه هنا.</li><li>المفتاح من Account ثم API Keys، إن وُجد في حسابك.</li></ol>'+
+    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="pcTest">إرسال تجربة</button><button class="btn sm" type="button" data-act="pcTest" data-d="25">تجربة بعد 25 ثانية</button></div><span class="lbl" id="gs-pcmsg" role="status"></span>'+
+    '<span class="lbl">عند تفعيله يُستعمل بدل ntfy.</span></div>'}
 function scSetHTML(){const c=scCfg();
   return '<div class="ntbox"><label class="chk"><input type="checkbox" name="sc"'+(c.on?" checked":"")+'><span>مؤقتات ساعة الآيفون: ترن والشاشة مقفلة</span></label>'+
     '<div class="fld"><label for="gs-scn">اسم الاختصار</label><input class="ltr" id="gs-scn" name="scn" maxlength="60" value="'+esc(c.n||"Daftar Timer")+'" autocomplete="off" spellcheck="false"></div>'+
@@ -4659,6 +4680,11 @@ document.addEventListener("click",e=>{
     case "setAdd":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex){ex.sets.push({w:"",r:"",done:false});saveWo(w.id);tplSync(w);render()}break}
     case "setDel":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex&&ex.sets.length>1){ex.sets.pop();saveWo(w.id);tplSync(w);closeSheet();render()}break}
     case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest);closeSheet();render();break}
+    case "pcTest":{const i=$("#gs-pcu"),m=$("#gs-pcmsg"),u=i&&i.value.trim(),dl=+b.dataset.d||0;
+      if(!PC_RX.test(u||"")){if(m)m.textContent="الرابط غير صحيح: يجب أن يبدأ بـ https://api.pushcut.io/ وينتهي بـ /notifications/ واسم الإشعار.";break}
+      if(m)m.textContent="جارٍ الإرسال…";
+      pcSend(u,"دفتر التطور",dl?"تجربة مجدولة: وصلت والشاشة مقفلة.":"تجربة: الإشعارات تعمل.",dl,dl?"dtest"+Date.now():"").then(r=>r.text().then(t=>{if(m)m.textContent=r.ok?(dl?"قُبل الطلب ("+r.status+"). اقفل الهاتف الآن وانتظر 25 ثانية.":"أُرسل ("+r.status+"). يجب أن يصلك الآن."):"رفض الخادم الطلب ("+r.status+"): "+t.slice(0,120)}))
+        .catch(()=>{if(m)m.textContent="منع المتصفح الطلب أو لا يوجد إنترنت. إن كان الإنترنت يعمل فخادم Pushcut لا يقبل الطلبات من صفحات الويب، وهذا الطريق لن ينفع."});break}
     case "scRest":if(TMR)scOpen([(TMR.end-Date.now())/1000]);break;
     case "scCd":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(st&&st.run)scOpen(cdBounds(e,st));break}
     case "scTest":{const i=$("#gs-scn");if(i&&i.value.trim()){S.gym.sc=Object.assign({},S.gym.sc||{},{n:i.value.trim()})}scOpen([20]);break}
