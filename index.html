@@ -2271,8 +2271,10 @@ function ntSend(topic,sid,at,title,msg,tags){
 /* Pushcut: a native iPhone app; its webhook takes a delay, so the phone is told in advance and the app can stay closed */
 const PC_API="https://api.pushcut.io/v1/";
 const pcCfg=()=>S.gym.pc||{};
-const PC_RX=/^https:\/\/api\.pushcut\.io\/[A-Za-z0-9_-]+\/notifications\/[^\s?#]+$/;
-const pcUrl=()=>{const c=pcCfg();return c.on&&PC_RX.test(c.url||"")?c.url:""};
+const PC_RX=/^https:\/\/api\.pushcut\.io\/[^\s\/?#]+\/notifications\/[^\s?#]+$/i;
+// pasted text on iOS can carry spaces, line breaks or invisible direction marks
+const pcClean=u=>String(u||"").replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,"");
+const pcUrl=()=>{const c=pcCfg(),u=pcClean(c.url);return c.on&&PC_RX.test(u)?u:""};
 const ntOn=()=>!!(pcUrl()||ntTopic());
 function pcSend(url,title,text,delaySec,id){const b={title:title,text:text,isTimeSensitive:true};if(delaySec)b.delay=Math.max(1,Math.round(delaySec))+"s";if(id)b.id=id;
   return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})}
@@ -2813,7 +2815,7 @@ function openGymSet(){
     S.gym.rest=r;S.gym.wk=wk;S.gym.tr=tr;if(tx>0)S.gym.tx=tx;else delete S.gym.tx;
     const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="duo")S.gym.snd=sk;else delete S.gym.snd;
     if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;
-    {const pu=String(fd.get("pcu")||"").trim(),pk=String(fd.get("pck")||"").trim(),pon=!!fd.get("pc");
+    {const pu=pcClean(fd.get("pcu")),pk=String(fd.get("pck")||"").trim(),pon=!!fd.get("pc");
       if(pon&&!PC_RX.test(pu)){const e=$("#gs-err");e.textContent="رابط Pushcut غير صحيح. انسخه من صفحة الإشعار في تطبيق Pushcut (Webhook).";e.hidden=false;return}
       if(pon||pu||pk){S.gym.pc={on:pon?1:0,url:pu};if(pk)S.gym.pc.key=pk}}
     {const scn=String(fd.get("scn")||"").trim()||"Daftar Timer";S.gym.sc={on:fd.get("sc")?1:0,n:scn};if(fd.get("sca"))S.gym.sc.auto=1}
@@ -4680,7 +4682,7 @@ document.addEventListener("click",e=>{
     case "setAdd":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex){ex.sets.push({w:"",r:"",done:false});saveWo(w.id);tplSync(w);render()}break}
     case "setDel":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex&&ex.sets.length>1){ex.sets.pop();saveWo(w.id);tplSync(w);closeSheet();render()}break}
     case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest);closeSheet();render();break}
-    case "pcTest":{const i=$("#gs-pcu"),m=$("#gs-pcmsg"),u=i&&i.value.trim(),dl=+b.dataset.d||0;
+    case "pcTest":{const i=$("#gs-pcu"),m=$("#gs-pcmsg"),u=pcClean(i&&i.value),dl=+b.dataset.d||0;if(i&&i.value!==u)i.value=u;
       if(!PC_RX.test(u||"")){if(m)m.textContent="الرابط غير صحيح: يجب أن يبدأ بـ https://api.pushcut.io/ وينتهي بـ /notifications/ واسم الإشعار.";break}
       if(m)m.textContent="جارٍ الإرسال…";
       pcSend(u,"دفتر التطور",dl?"تجربة مجدولة: وصلت والشاشة مقفلة.":"تجربة: الإشعارات تعمل.",dl,dl?"dtest"+Date.now():"").then(r=>r.text().then(t=>{if(m)m.textContent=r.ok?(dl?"قُبل الطلب ("+r.status+"). اقفل الهاتف الآن وانتظر 25 ثانية.":"أُرسل ("+r.status+"). يجب أن يصلك الآن."):"رفض الخادم الطلب ("+r.status+"): "+t.slice(0,120)}))
