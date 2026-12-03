@@ -622,6 +622,15 @@ textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(
 .nrow .nk{font-family:var(--f-num);font-weight:500;white-space:nowrap}
 .nrow .nm2{grid-column:1/-1;font-size:12px;color:var(--muted)}
 .ngrp{display:flex;flex-direction:column;gap:6px}
+#ex-form .cdo{display:none}#ex-form:has(#ex-k option[value="cardio"]:checked) .cdo{display:flex;flex-direction:column;gap:12px}#ex-form:has(#ex-k option[value="cardio"]:checked) .ncd{display:none}
+.cd-box{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 12px;margin:8px 0}
+.cd-box.run{border-color:var(--accent)}.cd-box.done{border-color:var(--good,var(--accent))}
+.cd-ph{font-size:14px;font-weight:700;color:var(--muted)}.cd-ph.w{color:var(--accent)}.cd-ph.r{color:var(--warm)}
+.cd-big{font-size:44px;font-weight:800;line-height:1.1;color:var(--ink)}
+.cd-sub{font-size:12.5px;color:var(--muted)}.cd-prev{font-size:12.5px;color:var(--muted)}.cd-prev b{color:var(--ink)}
+.cd-bar{width:100%;height:8px;border-radius:99px;background:var(--line);overflow:hidden}.cd-bar i{display:block;height:100%;background:var(--accent);transition:width .25s linear}.cd-bar.r i{background:var(--warm)}
+.cd-set{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;align-items:end}.cd-set label span{min-height:2.6em;display:flex;align-items:flex-end;justify-content:center;line-height:1.3}.cd-set label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.cd-set input{width:100%;text-align:center}
+.cd-go{width:100%;justify-content:center}
 .ngrp>.nrow .nn::before{content:"▸";display:inline-block;margin-inline-end:6px;color:var(--accent);transition:transform .15s}
 .ngrp.open>.nrow .nn::before{transform:rotate(90deg)}
 .ngrp.open>.nrow{border-color:var(--accent)}
@@ -2266,33 +2275,56 @@ function exTx(ex){const d=exDef(ex.eid),v=d&&+d.tx>0?+d.tx:+S.gym.tx;return v>0?
 const SET_SEC=40;
 // a gap longer than this between two sets (a break, a chat, a session left open) counts only up to it
 const GAP_CAP=300;
-function woTimed(w){const sets=[];(w.ex||[]).forEach(e=>(e.sets||[]).forEach(q=>{if(q.done)sets.push(q)}));return sets.length>1&&sets.every(q=>+q.t>0)?sets:null}
+function woTimed(w){const sets=[];(w.ex||[]).forEach(e=>{if(!isCd(e))(e.sets||[]).forEach(q=>{if(q.done)sets.push(q)})});return sets.length>1&&sets.every(q=>+q.t>0)?sets:null}
 // average real rest between sets of the same exercise, in seconds
-function woRest(w){const g=[];(w.ex||[]).forEach(e=>{const ts=(e.sets||[]).filter(q=>q.done&&+q.t>0).map(q=>+q.t).sort((a,b)=>a-b);for(let i=1;i<ts.length;i++){const d=(ts[i]-ts[i-1])/1000-SET_SEC;if(d>0&&d<GAP_CAP)g.push(d)}});return g.length?avg(g):null}
+function woRest(w){const g=[];(w.ex||[]).forEach(e=>{if(isCd(e))return;const ts=(e.sets||[]).filter(q=>q.done&&+q.t>0).map(q=>+q.t).sort((a,b)=>a-b);for(let i=1;i<ts.length;i++){const d=(ts[i]-ts[i-1])/1000-SET_SEC;if(d>0&&d<GAP_CAP)g.push(d)}});return g.length?avg(g):null}
 function woActive(w){
   const clock=Math.max(0,(new Date(w.end||Date.now())-new Date(w.start))/1000),tm=woTimed(w);
   if(tm){const ts=tm.map(q=>+q.t).sort((a,b)=>a-b);let sec=SET_SEC;for(let i=1;i<ts.length;i++)sec+=Math.min(Math.max(0,(ts[i]-ts[i-1])/1000),GAP_CAP);return Math.min(sec,clock)}
   let sec=0,lastTx=0;
-  (w.ex||[]).forEach(e=>{const n=(e.sets||[]).filter(q=>q.done).length;if(!n)return;const d=exDef(e.eid),rest=+e.rest||+(d&&d.rest)||+S.gym.rest||90,tx=exTx(e)||rest;sec+=n*SET_SEC+(n-1)*rest+tx;lastTx=tx});
+  (w.ex||[]).forEach(e=>{if(isCd(e))return;const n=(e.sets||[]).filter(q=>q.done).length;if(!n)return;const d=exDef(e.eid),rest=+e.rest||+(d&&d.rest)||+S.gym.rest||90,tx=exTx(e)||rest;sec+=n*SET_SEC+(n-1)*rest+tx;lastTx=tx});
   sec=Math.max(0,sec-lastTx);
   return Math.min(sec,clock);
 }
 const exKind=e=>e&&(e.k||((exDef(e.eid)||{}).k))||"";
-const KIND_TXT={"":"أوزان وعدات","bw":"وزن الجسم: عدات فقط","time":"بالوقت: مؤقت لكل جولة"};
+const KIND_TXT={"":"أوزان وعدات","bw":"وزن الجسم: عدات فقط","time":"بالوقت: مؤقت لكل جولة","cardio":"كارديو: دورات بالوقت"};
+// cardio work rounds: 2024 Adult Compendium of Physical Activities (code in [2]); rest rounds count as light effort
+const CARDIO_M={b:[8.8,"دراجة ثابتة، فترات عالية الشدة","01305"],s:[9.3,"جهاز الدرج","02065"],e:[9.0,"إليبتيكال، جهد عالٍ","02049"],r:[7.3,"تجديف ثابت، جهد عالٍ","02070"],j:[11.0,"نط الحبل","02068"],c:[7.5,"تمرين دائري عالي الشدة","02040"]},CARDIO_REST=3.5;
+const isCd=e=>exKind(e)==="cardio";
+const cdCfg=e=>({w:Math.max(5,+e.cw||60),r:Math.max(0,+e.cr||0),n:Math.max(0,parseInt(e.cn,10)||0),m:CARDIO_M[e.cm]?e.cm:"b"});
+const cdCopy=e=>e&&e.k==="cardio"?{cw:+e.cw||60,cr:+e.cr||0,cn:+e.cn||0,cm:e.cm||"b"}:{};
+const cdP=n=>nAr(n,"دورة","دورتان","دورات","دورة");
+// where a running cardio block is: rounds done, current phase and time left in it
+function cdState(st,c,now){
+  if(!st||!st.run)return null;const el=((now||Date.now())-st.run)/1000;if(el<0)return {cd:Math.ceil(-el)};
+  const cyc=c.w+c.r;
+  if(c.n&&el>=c.n*c.w+(c.n-1)*c.r)return {end:true,done:c.n,ws:c.n*c.w,rs:(c.n-1)*c.r,pw:0,el:el};
+  const k=Math.floor(el/cyc),wi=el-k*cyc,work=wi<c.w;
+  return {work:work,round:k+1,left:work?c.w-wi:cyc-wi,plen:work?c.w:c.r,done:k+(work?0:1),ws:k*c.w+Math.min(wi,c.w),rs:k*c.r+Math.max(0,wi-c.w),pw:work?wi:0,ph:k*2+(work?0:1),el:el};
+}
+function cdTxt(q){const n=+q.r||0;return cdP(n)+(+q.pw>=5?" + "+fmtS(+q.pw):"")}
+function cdKc(w,W,bmr){let kc=0,min=0;(w.ex||[]).forEach(e=>{if(!isCd(e))return;const m=(CARDIO_M[e.cm]||CARDIO_M.b)[0];(e.sets||[]).forEach(q=>{if(!q.done)return;const a=(+q.ws||0)/60,b=(+q.rs||0)/60;min+=a+b;kc+=netK(m,a,W,bmr)+netK(CARDIO_REST,b,W,bmr)})});return {kc:kc,min:min}}
 // timed sets: TM_CD seconds to lift the weight or get into position after pressing start, and TM_CUT seconds
 // taken off at the end for putting it down and reaching the phone
 const TM_CD=3,TM_CUT=2;
 const trTxt=st=>{const d=(Date.now()-st.run)/1000;return d<0?String(Math.ceil(-d)):fmtS(d)};
 // a timed set's weight is held for seconds, so it adds nothing to volume or to the one-rep estimate
-const wrv=(e,s)=>exKind(e)==="time"?0:(+s.w||0)*(+s.r||0);
-const e1t=(e,s)=>exKind(e)==="time"?0:e1rm(s.w,s.r);
-function setVal(e,q){if(!q)return "—";const k=exKind(e);return k==="time"?fmtS(+q.r||0)+(+q.w>0?" · "+num(+q.w,2)+" كغم":""):k==="bw"?"× "+(+q.r||0):num(+q.w||0,2)+" × "+(+q.r||0)}
+const wrv=(e,s)=>exKind(e)==="time"||exKind(e)==="cardio"?0:(+s.w||0)*(+s.r||0);
+const e1t=(e,s)=>exKind(e)==="time"||exKind(e)==="cardio"?0:e1rm(s.w,s.r);
+function setVal(e,q){if(!q)return "—";const k=exKind(e);if(k==="cardio")return cdTxt(q);return k==="time"?fmtS(+q.r||0)+(+q.w>0?" · "+num(+q.w,2)+" كغم":""):k==="bw"?"× "+(+q.r||0):num(+q.w||0,2)+" × "+(+q.r||0)}
 function afterSet(w,ex,ei){unlockAudio();sndSet();const allD=ex.sets.every(q=>q.done),tx=allD?exTx(ex):0;
   if(tx>0){const nx=nextEx(w,ei);if(nx)startRest(tx,nx.name);else stopRest()}else startRest(+ex.rest||S.gym.rest)}
 let CD_N=0; // seconds left of the countdown last shown, for its beeps
 setInterval(()=>{const w=activeWo();if(!w)return;let cd=0;w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run&&q.run>Date.now())cd=Math.ceil((q.run-Date.now())/1000)}));
   if(cd!==CD_N){if(cd>0)tones(SND[sndKey()].tick);else if(CD_N>0)sndSet();CD_N=cd}
-  document.querySelectorAll("[data-tr]").forEach(el=>{const p=el.dataset.tr.split("-"),q=w.ex[+p[0]]&&w.ex[+p[0]].sets[+p[1]];if(q&&q.run){el.textContent=trTxt(q);el.classList.toggle("cd",q.run>Date.now())}})},250);
+  document.querySelectorAll("[data-tr]").forEach(el=>{const p=el.dataset.tr.split("-"),q=w.ex[+p[0]]&&w.ex[+p[0]].sets[+p[1]];if(q&&q.run){el.textContent=trTxt(q);el.classList.toggle("cd",q.run>Date.now())}});
+  w.ex.forEach((e,ei)=>{if(!isCd(e))return;const st=e.sets[0];if(!st||!st.run||st.run>Date.now())return;const x=cdState(st,cdCfg(e));if(!x)return;
+    if(x.end){cdStop(w,ei,true);return}
+    if(!CDP||CDP.id!==w.id+ei){CDP={id:w.id+ei,ph:x.ph,t:0}}
+    else if(CDP.ph!==x.ph){CDP.ph=x.ph;CDP.t=0;if(x.work)sndSet();else tones(SND[sndKey()].end)}
+    if(x.plen>6&&x.left<=3.05){const c2=Math.ceil(x.left);if(CDP.t!==c2){CDP.t=c2;tones(SND[sndKey()].tick)}}
+    const el=document.querySelector('[data-cx="'+ei+'"]');if(el)el.innerHTML=cdLiveHTML(e,st);
+    const bt=document.querySelector('[data-act="cdStop"][data-e="'+ei+'"]');if(bt&&bt.textContent!=="إيقاف وحفظ")bt.textContent="إيقاف وحفظ"})},250);
 function nextEx(w,ei){const n=w.ex.length;for(let k=1;k<n;k++){const x=w.ex[(ei+k)%n];if(x.sets.some(q=>!q.done))return x}return null}
 const saveWo=id=>queueWrite("workouts/"+id,S.wos[id]||null);
 setInterval(()=>{tickRest();const x=$("#wk-el"),w=activeWo();if(x&&w)x.textContent=fmtDur((Date.now()-new Date(w.start))/1000);wakeSync()},500);
@@ -2315,7 +2347,7 @@ function startWo(gid){
   if(!g.ex.length){openExForm(g,null);return}
   const id=uid();
   S.wos[id]={id:id,gid:g.id,gname:g.name,date:todayK(),start:new Date().toISOString(),end:null,
-    ex:g.ex.map(e=>({eid:e.id,name:e.name,rest:+e.rest||null,k:e.k||"",sets:Array.from({length:Math.max(1,+e.sets||3)},()=>({w:"",r:"",done:false}))}))};
+    ex:g.ex.map(e=>Object.assign({eid:e.id,name:e.name,rest:+e.rest||null,k:e.k||"",sets:Array.from({length:e.k==="cardio"?1:Math.max(1,+e.sets||3)},()=>({w:"",r:"",done:false}))},cdCopy(e)))};
   saveWo(id);unlockAudio();render(true);window.scrollTo(0,0);
 }
 function markTraining(k){
@@ -2446,7 +2478,7 @@ function sugText(sg){
 }
 /* analysis */
 S.gview="";S.anEx="";
-function anKeys(){const m=new Map();doneWos().forEach(w=>(w.ex||[]).forEach(e=>{if(exKind(e)!=="time"&&!m.has(e.name))m.set(e.name,e.eid)}));return Array.from(m.entries()).sort((a,b)=>a[0].localeCompare(b[0]))}
+function anKeys(){const m=new Map();doneWos().forEach(w=>(w.ex||[]).forEach(e=>{if(exKind(e)!=="time"&&exKind(e)!=="cardio"&&!m.has(e.name))m.set(e.name,e.eid)}));return Array.from(m.entries()).sort((a,b)=>a[0].localeCompare(b[0]))}
 function regress(xy){const n=xy.length;if(n<2)return null;const mx=avg(xy.map(p=>p[0])),my=avg(xy.map(p=>p[1]));let nu=0,de=0;xy.forEach(p=>{nu+=(p[0]-mx)*(p[1]-my);de+=(p[0]-mx)*(p[0]-mx)});if(!(de>0))return null;const b=nu/de;return {b:b,a:my-b*mx}}
 function niceTicks(mn,mx){const span=mx-mn||1,raw=span/3,p=Math.pow(10,Math.floor(Math.log10(raw))),st=[1,2,2.5,5,10].map(m=>m*p).find(v=>v>=raw)||raw;const out=[];for(let v=Math.ceil(mn/st)*st;v<=mx+1e-9;v+=st)out.push([v,num(v,st<1?1:0)]);return out}
 function exChart(pts,opt){ // pts [[x,y,dateKey]]
@@ -2531,6 +2563,8 @@ function woView(w){
     '<input id="wn" class="keep sw-notes" maxlength="200" value="'+esc(w.note||"")+'" placeholder="ملاحظات" aria-label="ملاحظات الجلسة"></div>';
   w.ex.forEach((e,ei)=>{
     const prev=prevSets(e.eid,e.name,w.start),nt=exNote(e.eid),showN=nt||NOTE_OPEN.has(e.eid),sg=suggestEx(w,e);
+    if(isCd(e)){s+='<section class="sw-ex sw-cd"><div class="sw-exh"><button class="sw-exn" data-act="exHist" data-eid="'+e.eid+'" data-n="'+esc(e.name)+'">'+esc(e.name)+'</button><button class="sw-dots sm" data-act="exMenu" data-e="'+ei+'" aria-label="خيارات التمرين">'+IC_DOTS+'</button></div>'+
+      (showN?'<label class="sw-note"><input id="xn-'+e.eid+'" class="keep" maxlength="160" value="'+esc(nt)+'" placeholder="ملاحظة ثابتة لهذا التمرين"><span class="sw-pin">'+IC_PIN+'</span></label>':"")+cdHTML(w,e,ei,prev)+'</section>';return}
     s+='<section class="sw-ex"><div class="sw-exh"><button class="sw-exn" data-act="exHist" data-eid="'+e.eid+'" data-n="'+esc(e.name)+'">'+esc(e.name)+'</button><button class="sw-dots sm" data-act="exMenu" data-e="'+ei+'" aria-label="خيارات التمرين">'+IC_DOTS+'</button></div>'+
       (showN?'<label class="sw-note"><input id="xn-'+e.eid+'" class="keep" maxlength="160" value="'+esc(nt)+'" placeholder="ملاحظة ثابتة لهذا التمرين"><span class="sw-pin">'+IC_PIN+'</span></label>':"")+
       (sg&&e.sets.some(x=>!x.done)?'<div class="sw-sug"><b>اقتراح اليوم</b> '+sugText(sg)+sugNums(sg,prev,e)+'</div>':"")+
@@ -2551,6 +2585,31 @@ function woView(w){
   s+='<button class="sw-big blue" data-act="woAddEx">إضافة تمارين</button><button class="sw-big red" data-act="woCancel">إلغاء التمرين</button></div>';
   return s;
 }
+function cdLiveHTML(e,st){
+  const c=cdCfg(e),x=cdState(st,c);if(!x)return "";
+  if(x.cd)return '<div class="cd-ph">استعد</div><div class="cd-big num">'+x.cd+'</div><div class="cd-sub">'+(c.n?cdP(c.n)+" · ":"")+fmtS(c.w)+(c.r?" عمل / "+fmtS(c.r)+" استراحة":" لكل دورة")+'</div>';
+  if(x.end)return '<div class="cd-ph">انتهت الدورات</div><div class="cd-big num">'+c.n+'</div>';
+  const pct=x.plen>0?Math.max(0,Math.min(100,(1-x.left/x.plen)*100)):0;
+  return '<div class="cd-ph '+(x.work?"w":"r")+'">'+(x.work?"الدورة "+L(x.round)+(c.n?" من "+L(c.n):""):"استراحة")+'</div><div class="cd-big num">'+fmtS(Math.ceil(x.left-0.001))+'</div>'+
+    '<div class="cd-bar '+(x.work?"w":"r")+'"><i style="width:'+pct.toFixed(1)+'%"></i></div><div class="cd-sub">أنجزت '+cdP(x.done)+' · المدة '+fmtS(x.el)+'</div>';
+}
+function cdHTML(w,e,ei,prev){
+  const c=cdCfg(e),st=e.sets[0]||{},pl=prev&&prev.find(q=>q&&q.done!==false&&+q.r>=0);
+  const pv=pl?'<div class="cd-prev">المرة السابقة: <b>'+L(cdTxt(pl))+'</b></div>':"";
+  if(st.done)return '<div class="cd-box done"><div class="cd-ph">النتيجة</div><div class="cd-big num">'+L(cdTxt(st))+'</div><div class="cd-sub">عمل '+fmtS(+st.ws||0)+(+st.rs>0?' · استراحة '+fmtS(+st.rs):'')+' · '+fmtS(c.w)+(c.r?' / '+fmtS(c.r):'')+'</div>'+pv+'</div><button class="sw-add" data-act="cdRedo" data-e="'+ei+'">إلغاء النتيجة والإعادة</button>';
+  if(st.run)return '<div class="cd-box run" data-cx="'+ei+'">'+cdLiveHTML(e,st)+'</div><button class="btn danger cd-go" data-act="cdStop" data-e="'+ei+'">'+(st.run>Date.now()?"إلغاء":"إيقاف وحفظ")+'</button>';
+  return '<div class="cd-box"><div class="cd-set"><label><span>الدورة (ثانية)</span><input id="cx-'+ei+'-cw" class="keep ltr sw-in" type="number" inputmode="numeric" min="5" max="3600" step="5" value="'+c.w+'"></label>'+
+    '<label><span>دورة الاستراحة (ثانية)</span><input id="cx-'+ei+'-cr" class="keep ltr sw-in" type="number" inputmode="numeric" min="0" max="1800" step="5" value="'+(c.r||"")+'" placeholder="بلا"></label>'+
+    '<label><span>عدد الدورات</span><input id="cx-'+ei+'-cn" class="keep ltr sw-in" type="number" inputmode="numeric" min="0" max="200" step="1" value="'+(c.n||"")+'" placeholder="مفتوح"></label></div>'+
+    '<div class="cd-sub">'+esc(CARDIO_M[c.m][1])+' · '+(c.n?"يتوقف وحده بعد "+cdP(c.n):"يستمر حتى تضغط إيقاف")+'</div>'+pv+'</div><button class="btn pri cd-go" data-act="cdGo" data-e="'+ei+'">ابدأ الكارديو</button>';
+}
+function cdStop(w,ei,auto){
+  const e=w.ex[ei],st=e&&e.sets[0];if(!st||!st.run)return;const x=cdState(st,cdCfg(e));
+  if(!x||x.cd){delete st.run;CD_N=0;saveWo(w.id);render();return}
+  st.r=String(x.done);st.ws=Math.round(x.ws);st.rs=Math.round(x.rs);st.pw=Math.round(x.pw||0);st.w="0";st.done=true;st.t=Date.now();delete st.run;CDP=null;
+  sndFinish();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(err){}saveWo(w.id);render();
+}
+let CDP=null; // last cardio phase heard, for its sounds
 function woFinHTML(w){const n=woSets(w),left=w.ex.reduce((a,x)=>a+x.sets.filter(q=>!q.done).length,0),run=w.ex.some(x=>x.sets.some(q=>q.run));
   const js=(k,a,a2)=>k===1?"جولة واحدة "+a:k===2?"جولتان "+a2:k<=10?L(k)+" جولات "+a:L(k)+" جولة "+a;
   return '<h2>إنهاء التمرين؟</h2><div class="f">'+
@@ -2608,15 +2667,21 @@ function openWg(g){
 function openExForm(g,e){
   const i=e?g.ex.indexOf(e):-1;
   openSheet('<h2>'+(e?"تعديل التمرين":"تمرين جديد في "+esc(g.name))+'</h2><form class="f" id="ex-form"><div class="fld"><label for="ex-name">اسم التمرين</label><input id="ex-name" name="name" maxlength="60" required value="'+esc(e?e.name:"")+'" placeholder="مثال: سكوات"></div>'+
-    '<div class="two"><div class="fld"><label for="ex-sets">عدد الجولات</label><input class="ltr" id="ex-sets" name="sets" type="number" inputmode="numeric" min="1" max="20" step="1" required value="'+(e?+e.sets||3:3)+'"></div>'+
+    '<div class="fld"><label for="ex-k">نوع التمرين</label><select id="ex-k" name="k" class="sel">'+Object.keys(KIND_TXT).map(k=>'<option value="'+k+'"'+(((e&&e.k)||"")===k?" selected":"")+'>'+KIND_TXT[k]+'</option>').join("")+'</select><span class="lbl ncd">بالوقت: بجانب كل جولة زر تشغيل بدل علامة الصح، تضغطه للبدء ومرة ثانية للإيقاف فيُكتب الوقت. وزن الجسم: بلا خانة كيلوغرام.</span></div>'+
+    '<div class="cdo f"><div class="three"><div class="fld"><label for="ex-cw">الدورة (ثانية)</label><input class="ltr" id="ex-cw" name="cw" type="number" inputmode="numeric" min="5" max="3600" step="5" value="'+(e&&+e.cw?+e.cw:60)+'"></div>'+
+    '<div class="fld"><label for="ex-cr">دورة استراحة (ثانية)</label><input class="ltr" id="ex-cr" name="cr" type="number" inputmode="numeric" min="0" max="1800" step="5" value="'+(e&&+e.cr?+e.cr:"")+'" placeholder="بلا"></div>'+
+    '<div class="fld"><label for="ex-cn">عدد الدورات</label><input class="ltr" id="ex-cn" name="cn" type="number" inputmode="numeric" min="0" max="200" step="1" value="'+(e&&+e.cn?+e.cn:"")+'" placeholder="مفتوح"></div></div>'+
+    '<span class="lbl">دورة الاستراحة فارغة: الدورات متتالية بلا استراحة. عدد الدورات فارغ: يستمر حتى تضغط إيقاف. وتقدر تغيّرها داخل الجلسة قبل البدء.</span>'+
+    '<div class="fld"><label for="ex-cm">الجهاز (لحساب الحرق)</label><select id="ex-cm" name="cm" class="sel">'+Object.keys(CARDIO_M).map(k=>'<option value="'+k+'"'+((e&&e.cm||"b")===k?" selected":"")+'>'+CARDIO_M[k][1]+' · '+CARDIO_M[k][0]+' MET</option>').join("")+'</select><span class="lbl">قيم الشدة من جدول Compendium 2024. دورات الاستراحة تُحسب بشدة خفيفة ('+CARDIO_REST+' MET).</span></div></div>'+
+    '<div class="two ncd"><div class="fld"><label for="ex-sets">عدد الجولات</label><input class="ltr" id="ex-sets" name="sets" type="number" inputmode="numeric" min="1" max="20" step="1" required value="'+(e?+e.sets||3:3)+'"></div>'+
     '<div class="fld"><label for="ex-rest">الراحة بالثواني</label><input class="ltr" id="ex-rest" name="rest" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(e&&+e.rest?+e.rest:"")+'" placeholder="'+S.gym.rest+'"></div></div>'+
-    '<span class="lbl">اترك الراحة فارغة لاستخدام المدة الافتراضية ('+S.gym.rest+' ثانية).</span>'+
-    '<div class="fld"><label for="ex-k">نوع التمرين</label><select id="ex-k" name="k" class="sel">'+Object.keys(KIND_TXT).map(k=>'<option value="'+k+'"'+(((e&&e.k)||"")===k?" selected":"")+'>'+KIND_TXT[k]+'</option>').join("")+'</select><span class="lbl">بالوقت: بجانب كل جولة زر تشغيل بدل علامة الصح، تضغطه للبدء ومرة ثانية للإيقاف فيُكتب الوقت. وزن الجسم: بلا خانة كيلوغرام.</span></div>'+
-    '<div class="fld"><label for="ex-tx">الانتقال بعد آخر جولة بالثواني</label><input class="ltr" id="ex-tx" name="tx" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(e&&+e.tx?+e.tx:"")+'" placeholder="'+(+S.gym.tx>0?S.gym.tx:"غير مفعّل")+'" style="max-width:160px"><span class="lbl">'+(+S.gym.tx>0?"فارغ يعني المدة العامة ("+S.gym.tx+" ثانية).":"فارغ يعني راحة عادية بعد آخر جولة. المدة العامة لكل التمارين في إعدادات الجم.")+'</span></div>'+
-    '<div class="three"><div class="fld"><label for="ex-lo">أقل عدات</label><input class="ltr" id="ex-lo" name="lo" type="number" inputmode="numeric" min="1" max="50" value="'+(e&&+e.lo?+e.lo:8)+'"></div>'+
+    '<span class="lbl ncd">اترك الراحة فارغة لاستخدام المدة الافتراضية ('+S.gym.rest+' ثانية).</span>'+
+    '<div class="fld ncd"><label for="ex-tx">الانتقال بعد آخر جولة بالثواني</label><input class="ltr" id="ex-tx" name="tx" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(e&&+e.tx?+e.tx:"")+'" placeholder="'+(+S.gym.tx>0?S.gym.tx:"غير مفعّل")+'" style="max-width:160px"><span class="lbl">'+(+S.gym.tx>0?"فارغ يعني المدة العامة ("+S.gym.tx+" ثانية).":"فارغ يعني راحة عادية بعد آخر جولة. المدة العامة لكل التمارين في إعدادات الجم.")+'</span></div>'+
+    '<div class="three ncd"><div class="fld"><label for="ex-lo">أقل عدات</label><input class="ltr" id="ex-lo" name="lo" type="number" inputmode="numeric" min="1" max="50" value="'+(e&&+e.lo?+e.lo:8)+'"></div>'+
     '<div class="fld"><label for="ex-hi">أعلى عدات</label><input class="ltr" id="ex-hi" name="hi" type="number" inputmode="numeric" min="1" max="50" value="'+(e&&+e.hi?+e.hi:12)+'"></div>'+
     '<div class="fld"><label for="ex-step">خطوة الوزن (كغم)</label><input class="ltr" id="ex-step" name="step" type="number" inputmode="decimal" min="0.25" max="50" step="any" value="'+(e&&+e.step?+e.step:2.5)+'"></div></div>'+
-    '<span class="lbl">مدى العدات وخطوة الوزن يُستخدمان في اقتراح الجلسة القادمة: إذا تجاوزت أعلى العدات يُرفع الوزن خطوة.</span>'+
+    '<span class="lbl ncd">مدى العدات وخطوة الوزن يُستخدمان في اقتراح الجلسة القادمة: إذا تجاوزت أعلى العدات يُرفع الوزن خطوة.</span>'+
+    (!e&&S.gym.groups.length>1?'<label class="chk"><input type="checkbox" name="all"> أضفه لكل المجموعات ('+S.gym.groups.length+')</label>':"")+
     '<div class="fld"><label for="ex-note">ملاحظة ثابتة (اختياري)</label><input id="ex-note" name="note" maxlength="160" value="'+esc(e?exNote(e.id):"")+'" placeholder="مثال: المقعد على الرقم 4، قبضة واسعة"><span class="lbl">تظهر لك تحت التمرين في كل جلسة.</span></div>'+
     '<p class="err" id="ex-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div>'+
     (e?'<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button class="btn sm" type="button" data-act="exMove" data-g="'+g.id+'" data-id="'+e.id+'" data-n="-1"'+(i<=0?" disabled":"")+'>نقل للأعلى</button><button class="btn sm" type="button" data-act="exMove" data-g="'+g.id+'" data-id="'+e.id+'" data-n="1"'+(i>=g.ex.length-1?" disabled":"")+'>نقل للأسفل</button><button class="btn sm danger" type="button" data-act="exDel" data-g="'+g.id+'" data-id="'+e.id+'">حذف التمرين</button></div>':"")+'</form>',fd=>{
@@ -2630,10 +2695,18 @@ function openExForm(g,e){
     const note=String(fd.get("note")||""),lo=parseInt(fd.get("lo"),10),hi=parseInt(fd.get("hi"),10),step=parseFloat(fd.get("step"));
     if(!(lo>=1&&hi>=lo&&hi<=50)){err.textContent="مدى العدات غير صحيح: الأقل من 1، والأعلى أكبر من الأقل أو يساويه.";err.hidden=false;return}
     if(!(step>0&&step<=50)){err.textContent="خطوة الوزن رقم أكبر من صفر.";err.hidden=false;return}
+    const kk0=String(fd.get("k")||""),isC=kk0==="cardio";let cw=0,cr=0,cn=0;
+    if(isC){cw=parseInt(fd.get("cw"),10);cr=String(fd.get("cr")||"")===""?0:parseInt(fd.get("cr"),10);cn=String(fd.get("cn")||"")===""?0:parseInt(fd.get("cn"),10);
+      if(!(cw>=5&&cw<=3600)){err.textContent="مدة الدورة من 5 إلى 3600 ثانية.";err.hidden=false;return}
+      if(!(cr>=0&&cr<=1800)){err.textContent="دورة الاستراحة من 0 إلى 1800 ثانية.";err.hidden=false;return}
+      if(!(cn>=0&&cn<=200)){err.textContent="عدد الدورات من 1 إلى 200، أو اتركه فارغاً.";err.hidden=false;return}}
     let eid;
     if(cur){cur.name=name;cur.sets=sets;if(rest)cur.rest=rest;else delete cur.rest;eid=cur.id}else{const ne={id:uid(),name:name,sets:sets};if(rest)ne.rest=rest;gg.ex.push(ne);eid=ne.id}
-    const tgt=gg.ex.find(x=>x.id===eid);if(tgt){const kk=String(fd.get("k")||"");if(KIND_TXT[kk]!==undefined&&kk)tgt.k=kk;else delete tgt.k;tgt.lo=lo;tgt.hi=hi;tgt.step=step;if(tx>0)tgt.tx=tx;else delete tgt.tx}
-    setExNote(eid,note);closeSheet();render();
+    const tgt=gg.ex.find(x=>x.id===eid);if(tgt){const kk=String(fd.get("k")||"");if(KIND_TXT[kk]!==undefined&&kk)tgt.k=kk;else delete tgt.k;tgt.lo=lo;tgt.hi=hi;tgt.step=step;if(tx>0)tgt.tx=tx;else delete tgt.tx;
+      if(isC){tgt.sets=1;tgt.cw=cw;if(cr)tgt.cr=cr;else delete tgt.cr;if(cn)tgt.cn=cn;else delete tgt.cn;const cm=String(fd.get("cm")||"b");tgt.cm=CARDIO_M[cm]?cm:"b";delete tgt.rest;delete tgt.tx}else["cw","cr","cn","cm"].forEach(k=>delete tgt[k]);
+      if(!cur)exPlace(gg,tgt);
+      if(!cur&&fd.get("all"))S.gym.groups.forEach(g2=>{if(g2===gg)return;const cp=JSON.parse(JSON.stringify(tgt));cp.id=uid();g2.ex.push(cp);exPlace(g2,cp);if(note.trim())setExNote(cp.id,note)})}
+    setExNote(eid,note);saveConfig();closeSheet();render();
   });
 }
 function openGymSet(){
@@ -2657,6 +2730,8 @@ function openGymSet(){
     saveConfig();closeSheet();render();wakeSync();
   });
 }
+// a new exercise goes before the cardio that ends a day; cardio itself goes last
+function exPlace(g,x){const i=g.ex.indexOf(x);if(i<0||x.k==="cardio")return;g.ex.splice(i,1);let j=g.ex.length;while(j>0&&g.ex[j-1].k==="cardio")j--;g.ex.splice(j,0,x)}
 function tplSync(w){
   if(!w||w.end||w.ntpl)return;const g=findG(w.gid);if(!g)return;
   const old=g.ex||[],nx=w.ex.map(x=>{let t=old.find(e=>e.id===x.eid);
@@ -2671,10 +2746,10 @@ function openAddEx(){
     '<p class="err" id="ax-err" hidden></p><div class="row"><button class="btn pri" type="submit">إضافة</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
     const w=activeWo();if(!w){closeSheet();render();return}
     const sel=String(fd.get("sel")||""),nw=String(fd.get("nw")||"").trim();let ex=null;
-    if(sel){const f=all.find(x=>x.e.id===sel);if(f)ex={eid:f.e.id,name:f.e.name,rest:+f.e.rest||null,n:+f.e.sets||3,k:f.e.k||""}}
+    if(sel){const f=all.find(x=>x.e.id===sel);if(f)ex=Object.assign({eid:f.e.id,name:f.e.name,rest:+f.e.rest||null,n:f.e.k==="cardio"?1:+f.e.sets||3,k:f.e.k||""},cdCopy(f.e))}
     else if(nw)ex={eid:uid(),name:nw,rest:null,n:3};
     if(!ex){const er=$("#ax-err");er.textContent="اختر تمريناً أو اكتب اسماً.";er.hidden=false;return}
-    w.ex.push({eid:ex.eid,name:ex.name,rest:ex.rest,k:ex.k||"",sets:Array.from({length:ex.n},()=>({w:"",r:"",done:false}))});saveWo(w.id);tplSync(w);closeSheet();render();
+    w.ex.push(Object.assign({eid:ex.eid,name:ex.name,rest:ex.rest,k:ex.k||"",sets:Array.from({length:ex.n},()=>({w:"",r:"",done:false}))},cdCopy(ex)));saveWo(w.id);tplSync(w);closeSheet();render();
   });
 }
 let WE=null; // draft of a finished session being edited
@@ -2685,7 +2760,7 @@ function woEditHTML(){
   return '<h2>'+(WE._live?"تعديل الجولات":"تعديل الجلسة")+'</h2><form class="f" id="we-form" autocomplete="off"><div class="fld"><label for="we-n">الاسم</label><input id="we-n" maxlength="60" value="'+esc(WE.gname)+'"></div>'+
     (WE._live?'<p class="lbl" style="margin:0">علامة ✓ بجانب رقم الجولة تعني أنها منجزة. الجولات غير المنجزة تبقى لتكملها في الجلسة.</p>':'<div class="two"><div class="fld"><label for="we-d">اليوم</label><input id="we-d" class="ltr" type="date" max="'+todayK()+'" value="'+WE.date+'"></div><div class="fld"><label for="we-m">المدة (دقيقة)</label><input id="we-m" class="ltr" type="number" inputmode="numeric" min="1" max="300" value="'+WE._min+'"></div></div>')+
     WE.ex.map((e,ei)=>'<div class="fld"><span class="lbl2" style="color:var(--ink);font-weight:600"><bdi>'+esc(e.name)+'</bdi></span>'+
-      '<div class="wer wer-h"><span>#</span><span>'+(exKind(e)==="time"?"ثوانٍ":"عدات")+'</span><span>'+(exKind(e)==="bw"?"—":"كغم")+'</span><span>باقية</span><span></span></div>'+
+      '<div class="wer wer-h"><span>#</span><span>'+(exKind(e)==="time"?"ثوانٍ":exKind(e)==="cardio"?"دورات":"عدات")+'</span><span>'+(exKind(e)==="bw"?"—":"كغم")+'</span><span>باقية</span><span></span></div>'+
       e.sets.map((st,si)=>'<div class="wer"><span class="num">'+(si+1)+(WE._live&&st.done?" ✓":"")+'</span><input id="we-'+ei+'-'+si+'-r" class="ltr qin" type="number" inputmode="numeric" step="1" min="0" value="'+esc(st.r)+'"><input id="we-'+ei+'-'+si+'-w" class="ltr qin" type="number" inputmode="decimal" step="any" min="0" value="'+esc(st.w)+'">'+
         '<select id="we-'+ei+'-'+si+'-q" class="sel" style="padding:6px">'+['',0,1,2,3,4].map(v=>'<option value="'+v+'"'+((v===''&&!hasRir(st))||(v!==''&&hasRir(st)&&+st.rir===v)?" selected":"")+'>'+(v===''?"–":v===4?"4+":v)+'</option>').join("")+'</select>'+
         '<button class="chip-link" type="button" data-act="weSetDel" data-e="'+ei+'" data-s="'+si+'" aria-label="حذف الجولة">×</button></div>').join("")+
@@ -2718,6 +2793,7 @@ function exHistHTML(eid,name){
   let s='<h2>'+esc(name)+'</h2><div class="f">';
   if(!h.length)return s+'<p class="muted small" style="margin:0">لا جلسات سابقة لهذا التمرين بعد.</p><div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div></div>';
   if(exKind(h[0].e)==="time")return s+exHistTime(h);
+  if(exKind(h[0].e)==="cardio")return s+exHistCardio(h);
   let bw=0,b1=0,b1s=null;h.forEach(x=>x.e.sets.forEach(st=>{if(+st.w>bw)bw=+st.w;const v=e1rm(st.w,st.r);if(v>b1){b1=v;b1s=st}}));
   s+='<div class="kv"><div><b class="num">'+L(num(bw,2))+'</b><span>أعلى وزن (كغم)</span></div><div><b class="num">'+L(num(b1,1))+'</b><span>أقصى رفعة مقدّرة لتكرار واحد</span></div><div><b class="num">'+h.length+'</b><span>جلسة</span></div></div>';
   const pts=h.slice().reverse().map(x=>{let m=0;x.e.sets.forEach(st=>{m=Math.max(m,e1rm(st.w,st.r))});return {d:x.w.date,v:m}}).filter(p=>p.v>0);
@@ -2727,6 +2803,12 @@ function exHistHTML(eid,name){
   return s+'<div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div></div>';
 }
 
+function exHistCardio(h){
+  let best=0,tot=0;h.forEach(x=>x.e.sets.forEach(q=>{if(+q.r>best)best=+q.r;tot+=(+q.ws||0)}));
+  let s='<div class="kv"><div><b class="num">'+L(best)+'</b><span>أكثر دورات بجلسة</span></div><div><b class="num">'+L(Math.round(tot/60))+'</b><span>دقائق عمل بالمجموع</span></div><div><b class="num">'+h.length+'</b><span>جلسة</span></div></div>';
+  s+=h.slice(0,20).map(x=>{const c=cdCfg(x.e);return '<div class="fld"><span class="lbl2">'+esc(fLong(x.w.date))+' · '+fmtS(c.w)+(c.r?' / '+fmtS(c.r):'')+'</span><div class="setl">'+x.e.sets.filter(q=>q.done!==false).map(q=>'<span class="num'+(+q.r===best?" pr":"")+'">'+L(cdTxt(q))+'</span>').join("")+'</div></div>'}).join("");
+  return s+'<div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div></div>';
+}
 function exHistTime(h){
   let bt=0,bts=null,bw=0;h.forEach(x=>x.e.sets.forEach(st=>{if(+st.r>bt){bt=+st.r;bts=st}if(+st.w>bw)bw=+st.w}));
   let s='<div class="kv"><div><b class="num">'+L(fmtS(bt))+'</b><span>أطول وقت</span></div>'+(bw>0?'<div><b class="num">'+L(num(bw,2))+'</b><span>أعلى وزن (كغم)</span></div>':'')+'<div><b class="num">'+h.length+'</b><span>جلسة</span></div></div>';
@@ -2888,9 +2970,10 @@ const woMin=w=>Math.min(240,woActive(w)/60);
 function groupEst(gid,k,W,bmr){
   const g=findG(gid);if(!g)return null;
   const hs=doneWos().filter(w=>w.gid===gid&&w.date<=k).slice(0,5);let min,met,src;
-  if(hs.length){min=avg(hs.map(w=>woMin(w)));met=avg(hs.map(w=>gymMet(w).met));src="متوسط آخر "+hs.length+" "+(hs.length===1?"جلسة":"جلسات")+" لهذه المجموعة"}
+  let ck=0,cm=0;
+  if(hs.length){min=avg(hs.map(w=>woMin(w)));met=avg(hs.map(w=>gymMet(w).met));const cs=hs.map(w=>cdKc(w,W,bmr));ck=avg(cs.map(x=>x.kc));cm=avg(cs.map(x=>x.min));src="متوسط آخر "+hs.length+" "+(hs.length===1?"جلسة":"جلسات")+" لهذه المجموعة"}
   else{const sec=g.ex.reduce((a,e)=>a+(+e.sets||3)*((+e.rest||S.gym.rest)+40),0);min=sec/60;const gm=+NUT().gmet,t=Math.max(0,Math.min(1,(4-TR())/4));met=gm>0?gm:GYM_LO+(GYM_HI-GYM_LO)*t;src="من عدد جولاتها وأوقات الراحة، بلا جلسات سابقة"}
-  return {n:g.name,min:min,met:met,src:src,kc:netK(met,min,W,bmr)};
+  return {n:g.name,min:min+cm,met:met,src:src,kc:netK(met,min,W,bmr)+ck,cmin:cm,ckc:ck};
 }
 /* usual day: default steps and swimming from settings, used on every day up to today where you did not type a number */
 function actDef(k){const a=S.nut&&S.nut.ad;if(!a||k>todayK())return null;return a}
@@ -2904,7 +2987,7 @@ function energyOn(k){
   const es=effSteps(k),km=es.v>0?es.v*strideM()/1000:0,est=false;
   const stepsK=km*W*WALK_NET;
   const logged=doneWos().filter(w=>w.date===k);
-  const gym=logged.map(w=>{const min=woMin(w),g=gymMet(w);return {id:w.id,n:w.gname,min:min,met:g.met,r:g.r,fixed:g.fixed,kc:netK(g.met,min,W,b.v)}});
+  const gym=logged.map(w=>{const min=woMin(w),g=gymMet(w),cd=cdKc(w,W,b.v),k0=netK(g.met,min,W,b.v),tm=min+cd.min;return {id:w.id,n:w.gname,min:tm,met:g.met,r:g.r,fixed:g.fixed,kc:k0+cd.kc,cmin:cd.min,ckc:cd.kc}});
   const lg=new Set(logged.map(w=>w.gid));
   (Array.isArray(d.gx)?d.gx:[]).forEach(gid=>{if(lg.has(gid))return;const x=groupEst(gid,k,W,b.v);if(x)gym.push(Object.assign(x,{id:"gx:"+gid,gid:gid,pick:true}))});
   const swE=effSwim(k),acts=(d.act||[]).filter(a=>a.id!=="swim").concat(swE.a?[swE.a]:[]);
@@ -3045,7 +3128,7 @@ function actHTML(k){
   rows.forEach(r=>{
     const log=gyms.find(w=>w.gid===r.id||(r.orphan&&w.id===r.id)),on=!!log||picked.includes(r.id);
     let kc=null,sub="";
-    if(log){const g=en&&en.gym.find(x=>x.id===log.id);kc=g?g.kc:null;sub="مسجلة في قسم الجم · "+Math.round(woMin(log))+" دقيقة عمل"}
+    if(log){const g=en&&en.gym.find(x=>x.id===log.id);kc=g?g.kc:null;sub="مسجلة في قسم الجم · "+Math.round(woMin(log))+" دقيقة عمل";const cz=g&&g.cmin>0.5?Math.round(g.cmin):0;if(cz)sub+=" + "+cz+" دقيقة كارديو"}
     else if(en){const x=on?en.gym.find(q=>q.id==="gx:"+r.id):groupEst(r.id,k,en.W,en.b.v);if(x){kc=x.kc;sub=Math.round(x.min)+" دقيقة تقريباً"}}
     s+='<button class="hrow gyrow'+(on?" on":"")+'" data-act="nGymT" data-k="'+k+'" data-g="'+esc(r.id)+'"'+(log?" disabled":"")+' aria-pressed="'+on+'"><span class="box">'+ICON.check+'</span><span class="nmw"><span class="nm"><bdi>'+esc(r.n)+'</bdi></span>'+(sub?'<span class="st">'+sub+'</span>':"")+'</span><span class="pts">'+(kc!=null?L(kc0(kc)):"–")+'</span></button>'});
   if(!rows.length)s+='<p class="muted small" style="margin:0">لا مجموعات تمارين بعد في قسم الجم.</p>';
@@ -3310,7 +3393,7 @@ function energyHTML(k){
     row("الأيض الأساسي",L(kc0(e.b.v)),(e.b.m==="katch"?"معادلة كاتش ماكاردل من كتلتك الخالية من الدهون "+L(num(e.b.lbm,1))+" كغم (دهون "+L(num(e.b.c.bf,1)+"%")+"، قياس "+esc(fShort(e.b.c.k))+")":"معادلة ميفلين سان جيور، لعدم وجود قياس دهون")+" · وزن "+L(num(e.W,1))+" · عمر "+e.b.age)+
     row("الحياة اليومية وهضم الطعام",L(kc0(e.neat)),"20% من الأيض الأساسي: الحركة الخفيفة غير المشي، وهضم الأكل")+
     row("المشي",L(kc0(e.stepsK)),e.km>0?e.steps.toLocaleString("en")+" خطوة × "+L(num(strideM()*100,1))+" سم = "+L(num(e.km,1))+" كم":"لم تُسجل خطوات")+
-    e.gym.map(g=>row("<bdi>"+esc(g.n)+"</bdi>",L(kc0(g.kc)),Math.round(g.min)+" دقيقة · "+L(num(g.met,1))+" MET"+(g.pick?" · "+esc(g.src):g.fixed?" (قيمة ثابتة من الإعدادات)":g.r!=null?" من متوسط عدات باقية "+L(num(g.r,1)):""))).join("")+
+    e.gym.map(g=>row("<bdi>"+esc(g.n)+"</bdi>",L(kc0(g.kc)),Math.round(g.min)+" دقيقة · "+L(num(g.met,1))+" MET"+(g.cmin>0.5?" · منها كارديو "+Math.round(g.cmin)+" دقيقة ("+L(kc0(g.ckc))+" سعرة)":"")+(g.pick?" · "+esc(g.src):g.fixed?" (قيمة ثابتة من الإعدادات)":g.r!=null?" من متوسط عدات باقية "+L(num(g.r,1)):""))).join("")+
     e.act.map(a=>row(esc(a.n),L(kc0(a.kc)),a.watch?"من الساعة":Math.round(a.min)+" دقيقة · "+L(num(a.met,1))+" MET")).join("")+
     row("<b>المجموع بالمعادلة</b>",L(kc0(e.total)))+
     row("معامل المعايرة",L("×"+num(f,3)),A.ok?"من "+A.nI+" يوماً مسجلاً و "+A.nW+" قراءة وزن":"لم تتم بعد: تحتاج 10 أيام مسجلة، عندك "+A.nI)+
@@ -4458,7 +4541,12 @@ document.addEventListener("click",e=>{
     case "exMove":{const g=findG(b.dataset.g);if(!g)break;const i=g.ex.findIndex(x=>x.id===id),j=i+(+b.dataset.n);if(i>=0&&j>=0&&j<g.ex.length){const t2=g.ex[i];g.ex[i]=g.ex[j];g.ex[j]=t2;saveConfig();render();openExForm(g,t2)}break}
     case "exDel":{if(confirmArm[a+id]){const g=findG(b.dataset.g);if(g){g.ex=g.ex.filter(x=>x.id!==id);saveConfig()}closeSheet();render();delete confirmArm[a+id]}else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف التمرين"},4000)}break}
     case "gymSet":openGymSet();break;
+    case "cdGo":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei];if(!e)break;if(!e.sets.length)e.sets.push({w:"",r:"",done:false});
+      w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));const st=e.sets[0];st.done=false;st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();break}
+    case "cdStop":{const w=activeWo();if(w)cdStop(w,+b.dataset.e,false);break}
+    case "cdRedo":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(!st)break;if(confirmArm[a]){delete confirmArm[a];st.done=false;st.r="";["ws","rs","pw","t"].forEach(k=>delete st[k]);saveWo(w.id);render()}else{confirmArm[a]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a];if(b.isConnected)b.textContent="إلغاء النتيجة والإعادة"},4000)}break}
     case "setTime":{const w=activeWo();if(!w)break;const ei=+b.dataset.e,si=+b.dataset.s,ex=w.ex[ei],st=ex&&ex.sets[si];if(!st)break;
+      if(!st.run&&!st.done&&w.ex.some(x=>isCd(x)&&x.sets.some(q=>q.run))){showBanner("أوقف الكارديو أولاً.");break}
       if(st.done){st.done=false;delete st.t}
       else if(st.run&&st.run>Date.now()){delete st.run;CD_N=0}
       else if(st.run){const sec=Math.max(1,Math.round((Date.now()-st.run)/1000)-TM_CUT),wi=$("#ws-"+ei+"-"+si+"-w"),pl=lastSet(prevSets(ex.eid,ex.name,w.start),si);
@@ -4758,6 +4846,8 @@ document.addEventListener("input",e=>{
     saveN(k);if(key==="steps")syncStepsHabit(k);lastKeep=Date.now();const en2=energyOn(k),el=$("#nu-stk"),es2=effSteps(k);if(el)el.innerHTML=stepsLine(en2,es2.v,es2.def,es2.hk,es2.x);const t2=$("#nu-tot");if(t2&&en2)t2.innerHTML=L(kc0(en2.stepsK+en2.ex))+" سعرة فوق الراحة";return}
   if(id==="wn"){const w=activeWo();if(w){w.note=e.target.value;lastKeep=Date.now();saveWo(w.id)}return}
   if(id&&id.indexOf("xn-")===0){setExNote(id.slice(3),e.target.value);lastKeep=Date.now();return}
+  if(id&&id.indexOf("cx-")===0){const w=activeWo();if(!w)return;const p=id.split("-"),ex=w.ex[+p[1]],k=p[2];if(!ex||["cw","cr","cn"].indexOf(k)<0)return;const v=e.target.value===""?0:Math.max(0,parseInt(e.target.value,10)||0);ex[k]=v;lastKeep=Date.now();saveWo(w.id);
+    if(!w.ntpl){const g=findG(w.gid),t=g&&g.ex.find(x=>x.id===ex.eid);if(t&&t.k==="cardio"){if(v>0||k==="cw")t[k]=v||60;else delete t[k];saveConfig()}}return}
   if(id&&id.indexOf("ws-")===0){const w=activeWo();if(!w)return;const p=id.split("-"),ex=w.ex[+p[1]],st=ex&&ex.sets[+p[2]];if(!st)return;st[p[3]]=e.target.value;e.target.classList.remove("need");lastKeep=Date.now();saveWo(w.id);return}
   if(id==="wf-v"||id==="wg-v"){const btn=$(id==="wf-v"?"#wf-btn":"#wg-btn");if(btn){const sv=parseFloat(btn.dataset.saved),v=parseFloat(e.target.value),has=Number.isFinite(sv),same=has&&v===sv;
     btn.disabled=same||e.target.value==="";btn.textContent=same?"محفوظ ✓":has?(id==="wf-v"?"تحديث القراءة":"تحديث الهدف"):(id==="wf-v"?"حفظ القراءة":"حفظ الهدف")}return}
