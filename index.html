@@ -2275,11 +2275,25 @@ const PC_RX=/^https:\/\/api\.pushcut\.io\/[^\s\/?#]+\/notifications\/[^\s?#]+$/i
 // pasted text on iOS can carry spaces, line breaks or invisible direction marks
 const pcClean=u=>String(u||"").replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,"");
 const pcUrl=()=>{const c=pcCfg(),u=pcClean(c.url);return c.on&&PC_RX.test(u)?u:""};
-const ntOn=()=>!!(pcUrl()||ntTopic());
+/* Bark (native app, delivers through Apple) + QStash (free scheduler that calls Bark when the time comes) */
+const bqCfg=()=>S.gym.bq||{};
+const bqKey=()=>{const m=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(bqCfg().bark));return m?m[1]:""};
+const bqTok=()=>pcClean(bqCfg().tok);
+const bqBase=()=>{const u=pcClean(bqCfg().qurl)||"https://qstash.upstash.io";return u.replace(/\/+$/,"")};
+const bqOn=()=>!!(bqCfg().on&&bqKey()&&bqTok());
+function bqPush(key,title,body){return {device_key:key,title:title,body:body,level:"timeSensitive",group:"daftar",sound:"alarm"}}
+// schedule through QStash; resolves to {ok,status,id,text}
+function bqSched(key,tok,base,title,body,delaySec){
+  return fetch(base+"/v2/publish/https://api.day.app/push",{method:"POST",headers:{"Authorization":"Bearer "+tok,"Content-Type":"application/json","Upstash-Delay":Math.max(1,Math.round(delaySec))+"s","Upstash-Retries":"0"},body:JSON.stringify(bqPush(key,title,body))})
+    .then(r=>r.text().then(t=>{let id="";try{id=JSON.parse(t).messageId||""}catch(e){}return {ok:r.ok,status:r.status,id:id,text:t}}))}
+function bqDel(id,tok,base){if(!id)return;fetch(base+"/v2/messages/"+encodeURIComponent(id),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}}).catch(()=>{})}
+const ntOn=()=>!!(bqOn()||pcUrl()||ntTopic());
 function pcSend(url,title,text,delaySec,id){const c=pcCfg(),b={title:title,text:text};if(c.ts!==0)b.isTimeSensitive=true;if(delaySec)b.delay=Math.max(1,Math.round(delaySec))+"s";if(id&&c.nid!==1)b.id=id;
   return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})}
 function pcDel(id){const k=String(pcCfg().key||"").trim();if(!k)return;fetch(PC_API+"submittedNotifications/"+encodeURIComponent(id)+"?onlyScheduled=true",{method:"DELETE",headers:{"API-Key":k}}).catch(()=>{})}
 function ntAt(sid,due,title,msg,tags){
+  if(bqOn()){const d=(due-Date.now())/1000;if(d<2)return false;const q={s:sid,a:due,b:1};NTQ.push(q);ntSave();
+    bqSched(bqKey(),bqTok(),bqBase(),title,msg,d).then(r=>{if(r.id){q.q=r.id;ntSave()}}).catch(()=>{});return true}
   const pu=pcUrl();
   if(pu){const d=(due-Date.now())/1000;if(d<3)return false;pcSend(pu,title,msg,d,sid).catch(()=>{});NTQ.push({s:sid,a:due,p:1});ntSave();return true}
   const t=ntTopic();if(!t)return false;const at=due-NT_LEAD*1000;if(at-Date.now()<NT_MIN*1000)return false;
@@ -2288,7 +2302,7 @@ function ntAt(sid,due,title,msg,tags){
 // cancel the pending notifications whose id starts with `pre` (only ones still in the future)
 function ntCancel(pre){
   const now=Date.now(),keep=[];
-  NTQ.forEach(x=>{if(x.s.indexOf(pre)===0){if(x.p){if(x.a>now+500)pcDel(x.s)}else if(x.a-NT_LEAD*1000>now+500)fetch(NT_BASE+encodeURIComponent(x.t)+"/"+x.s+"/delete",{keepalive:true}).catch(()=>{})}else keep.push(x)});
+  NTQ.forEach(x=>{if(x.s.indexOf(pre)===0){if(x.b){if(x.a>now+500)bqDel(x.q,bqTok(),bqBase())}else if(x.p){if(x.a>now+500)pcDel(x.s)}else if(x.a-NT_LEAD*1000>now+500)fetch(NT_BASE+encodeURIComponent(x.t)+"/"+x.s+"/delete",{keepalive:true}).catch(()=>{})}else keep.push(x)});
   NTQ=keep;ntSave();
 }
 function ntRest(){ntCancel("r");if(!TMR||!ntOn())return;
@@ -2804,7 +2818,7 @@ function openGymSet(){
     '<label class="chk"><input type="checkbox" name="cd"'+(S.gym.cd!==false?" checked":"")+'><span>نقرة في كل ثانية من آخر 3 ثوانٍ للمؤقت</span></label>'+
     '<label class="chk"><input type="checkbox" name="wl"'+(S.gym.wl!==false?" checked":"")+'><span>إبقاء الشاشة مضاءة أثناء الجلسة</span></label>'+
     '<span class="lbl">الأصوات لا تعمل والآيفون على الوضع الصامت، ولا والشاشة مقفلة أو البرنامج في الخلفية؛ هذا حدّ من الآيفون لتطبيقات الويب. إبقاء الشاشة مضاءة يمنع القفل التلقائي، ويحتاج iOS 18.4 أو أحدث. للتنبيه والشاشة مقفلة فعّل الإشعارات تحت.</span>'+
-    pcSetHTML()+scSetHTML()+ntSetHTML()+
+    bqSetHTML()+pcSetHTML()+scSetHTML()+ntSetHTML()+
     '<div class="fld"><label for="gs-tr">العدات الباقية المستهدفة في كل جولة</label><input class="ltr" id="gs-tr" name="tr" type="number" inputmode="numeric" min="0" max="3" step="1" value="'+TR()+'" style="max-width:140px"><span class="lbl">صفر يعني أن الاقتراح يحسب كل جولة حتى الفشل.</span></div>'+
     '<p class="lbl" style="margin:0">تُستخدم لكل تمرين لم تحدد له راحة خاصة. عند انتهاء المؤقت يصدر البرنامج صوتاً إن كان مفتوحاً على الشاشة.</p>'+
     '<p class="err" id="gs-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
@@ -2815,6 +2829,9 @@ function openGymSet(){
     S.gym.rest=r;S.gym.wk=wk;S.gym.tr=tr;if(tx>0)S.gym.tx=tx;else delete S.gym.tx;
     const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="duo")S.gym.snd=sk;else delete S.gym.snd;
     if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;
+    {const bk=pcClean(fd.get("bqk")),bt=pcClean(fd.get("bqt")),bu=pcClean(fd.get("bqu")),bon=!!fd.get("bq");
+      if(bon&&(!/api\.day\.app\/[A-Za-z0-9]{8,64}/.test(bk)||!bt)){const e=$("#gs-err");e.textContent="لتفعيل Bark ضع رابط Bark ورمز QStash.";e.hidden=false;return}
+      if(bon||bk||bt){S.gym.bq={on:bon?1:0,bark:bk,tok:bt};if(bu)S.gym.bq.qurl=bu}}
     {const pu=pcClean(fd.get("pcu")),pk=String(fd.get("pck")||"").trim(),pon=!!fd.get("pc");
       if(pon&&!PC_RX.test(pu)){const e=$("#gs-err");e.textContent="رابط Pushcut غير صحيح. انسخه من صفحة الإشعار في تطبيق Pushcut (Webhook).";e.hidden=false;return}
       if(pon||pu||pk){const o=S.gym.pc||{},same=pcClean(o.url)===pu;S.gym.pc={on:pon?1:0,url:pu};if(pk)S.gym.pc.key=pk;if(same){if(o.ts===0)S.gym.pc.ts=0;if(o.nid===1)S.gym.pc.nid=1}}}
@@ -2825,6 +2842,13 @@ function openGymSet(){
     saveConfig();closeSheet();render();wakeSync();
   });
 }
+function bqSetHTML(){const c=bqCfg();
+  return '<div class="ntbox"><label class="chk"><input type="checkbox" name="bq"'+(c.on?" checked":"")+'><span>إشعارات Bark مع QStash (مجانية): نهاية الراحة والانتقال والمؤقت ودورات الكارديو</span></label>'+
+    '<div class="fld"><label for="gs-bqk">رابط Bark (فيه مفتاحك)</label><input class="ltr" id="gs-bqk" name="bqk" value="'+esc(c.bark||"")+'" placeholder="https://api.day.app/…" autocomplete="off" spellcheck="false"></div>'+
+    '<div class="fld"><label for="gs-bqt">QSTASH_TOKEN</label><input class="ltr" id="gs-bqt" name="bqt" value="'+esc(c.tok||"")+'" autocomplete="off" spellcheck="false"></div>'+
+    '<div class="fld"><label for="gs-bqu">QSTASH_URL (اتركه فارغاً إن لم يختلف)</label><input class="ltr" id="gs-bqu" name="bqu" value="'+esc(c.qurl||"")+'" placeholder="https://qstash.upstash.io" autocomplete="off" spellcheck="false"></div>'+
+    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="bqDiag">تشخيص</button></div><span class="lbl" id="gs-bqmsg" role="status" style="white-space:pre-line"></span>'+
+    '<span class="lbl">عند تفعيله يُستعمل بدل Pushcut وntfy.</span></div>'}
 function pcSetHTML(){const c=pcCfg();
   return '<div class="ntbox"><label class="chk"><input type="checkbox" name="pc"'+(c.on?" checked":"")+'><span>إشعارات Pushcut عند نهاية الراحة والانتقال والمؤقت ودورات الكارديو</span></label>'+
     '<div class="fld"><label for="gs-pcu">رابط Webhook للإشعار</label><input class="ltr" id="gs-pcu" name="pcu" value="'+esc(c.url||"")+'" placeholder="https://api.pushcut.io/…/notifications/Daftar" autocomplete="off" spellcheck="false"></div>'+
@@ -4687,6 +4711,16 @@ document.addEventListener("click",e=>{
       if(m)m.textContent="جارٍ الإرسال…";
       pcSend(u,"دفتر التطور",dl?"تجربة مجدولة: وصلت والشاشة مقفلة.":"تجربة: الإشعارات تعمل.",dl,dl?"dtest"+Date.now():"").then(r=>r.text().then(t=>{if(m)m.textContent=r.ok?(dl?"قُبل الطلب ("+r.status+"). اقفل الهاتف الآن وانتظر 25 ثانية.":"أُرسل ("+r.status+"). يجب أن يصلك الآن."):"رفض الخادم الطلب ("+r.status+"): "+t.slice(0,120)}))
         .catch(()=>{if(m)m.textContent="منع المتصفح الطلب أو لا يوجد إنترنت. إن كان الإنترنت يعمل فخادم Pushcut لا يقبل الطلبات من صفحات الويب، وهذا الطريق لن ينفع."});break}
+    case "bqDiag":{const m=$("#gs-bqmsg"),km=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(($("#gs-bqk")||{}).value)),tok=pcClean(($("#gs-bqt")||{}).value),base=(pcClean(($("#gs-bqu")||{}).value)||"https://qstash.upstash.io").replace(/\/+$/,"");
+      if(!km||!tok){if(m)m.textContent="ضع رابط Bark ورمز QStash أولاً.";break}
+      const out=[],say=t=>{out.push(t);if(m)m.textContent=out.join("\n")};say("جارٍ التشخيص…");
+      (async()=>{
+        let a;try{a=await bqSched(km[1],tok,base,"دفتر التطور","تجربة مجدولة بعد 20 ثانية: وصلت والشاشة مقفلة.",20)}catch(err){say("١. الجدولة: فشل الاتصال. إن كان الإنترنت يعمل فخادم QStash لا يقبل الطلبات من صفحات الويب، أو QSTASH_URL خطأ.");return}
+        say("١. الجدولة بعد 20 ثانية: "+a.status+(a.ok?" ✓":" ✗ "+a.text.slice(0,90)));if(!a.ok)return;
+        let b;try{b=await bqSched(km[1],tok,base,"دفتر التطور","هذا الإشعار كان يجب أن يُلغى. إن وصلك فالإلغاء لا يعمل.",35)}catch(err){say("٢. جدولة إشعار للإلغاء: فشل");return}
+        if(!b.id){say("٢. لم يُرجع الخادم رقم الرسالة، فلا يمكن الإلغاء.");return}
+        try{const r=await fetch(base+"/v2/messages/"+encodeURIComponent(b.id),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}});say("٢. إلغاء إشعار مجدول بعد 35 ثانية: "+r.status+(r.ok?" ✓":" ✗"))}catch(err){say("٢. الإلغاء: فشل الاتصال")}
+        say("اقفل الهاتف الآن. المفروض يصلك إشعار واحد بعد 20 ثانية، ولا يصلك الثاني.")})();break}
     case "pcDiag":{const i=$("#gs-pcu"),m=$("#gs-pcmsg"),u=pcClean(i&&i.value);if(!PC_RX.test(u)){if(m)m.textContent="الرابط غير صحيح.";break}
       const V=[["بلا محتوى",{}],["نص إنجليزي",{text:"Daftar test B"}],["عنوان ونص عربي",{title:"دفتر",text:"تجربة C"}],["مع حساس للوقت",{title:"دفتر",text:"تجربة D",isTimeSensitive:true}],["مع تأخير 15 ثانية",{text:"Daftar test E (15s)",delay:"15s"}],["مع تأخير ومعرّف",{text:"Daftar test F (20s)",delay:"20s",id:"dt"+Date.now()}]];
       const out=[];if(m)m.textContent="جارٍ التشخيص…";
