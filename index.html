@@ -354,6 +354,8 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .fcard-h span{font-size:12px;color:var(--fc);border:1px solid var(--fc);border-radius:99px;padding:0 9px;font-family:var(--f-num)}
 .fsres>.fsh{display:flex;align-items:center;gap:8px;margin:10px 2px 2px}
 .fsres>.fsh::after{content:"";flex:1;height:1px;background:var(--line)}
+.ntbox{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:14px;padding:12px;margin:4px 0}
+.ntsteps{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:2px}
 .ctag{display:inline-block;font-size:11px;line-height:1.5;padding:0 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin:0 6px;vertical-align:middle;font-weight:500}
 .ctag.main{color:var(--accent);border-color:var(--accent)}.ctag.dessert{color:var(--warm);border-color:var(--warm)}
 .seg2 input:checked+span{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
@@ -2252,8 +2254,54 @@ const setsP=n=>nAr(n,"جولة","جولتان","جولات","جولة"),exP=n=>n
 const fmtS=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
 const fmtDur=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")};
 const saveTmr=()=>{try{if(TMR)localStorage.setItem("dt-timer",JSON.stringify(TMR));else localStorage.removeItem("dt-timer")}catch(e){}};
-function startRest(sec,nx){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);saveTmr();tickRest()}
-function stopRest(){TMR=null;saveTmr();tickRest()}
+/* ---------- phone notifications through ntfy (work with the screen locked) ----------
+   ntfy.sh sends scheduled messages in a sweep every 10 s, so a message lands 0-10 s after the time asked for.
+   Asking NT_LEAD s early centres that window on the real end. The server refuses delays under 10 s. */
+const NT_BASE="https://ntfy.sh/",NT_LEAD=5,NT_MIN=10.5;
+const ntTopic=()=>{const n=S.gym&&S.gym.nt;return n&&n.on&&/^[A-Za-z0-9_-]{8,64}$/.test(n.t||"")?n.t:""};
+let NTQ=[];try{NTQ=JSON.parse(localStorage.getItem("dt-ntq")||"[]")}catch(e){}
+const ntSave=()=>{NTQ=NTQ.filter(x=>x.a>Date.now()-60000);try{localStorage.setItem("dt-ntq",JSON.stringify(NTQ))}catch(e){}};
+function ntSend(topic,sid,at,title,msg,tags){
+  let u=NT_BASE+encodeURIComponent(topic)+(sid?"/"+sid:"")+"?title="+encodeURIComponent(title)+"&priority=high&tags="+encodeURIComponent(tags||"stopwatch");
+  if(at)u+="&delay="+Math.round(at/1000);
+  return fetch(u,{method:"POST",body:msg,keepalive:true});
+}
+// schedule one notification for the moment `due` (ms); returns false when it is too close to schedule
+function ntAt(sid,due,title,msg,tags){
+  const t=ntTopic();if(!t)return false;const at=due-NT_LEAD*1000;if(at-Date.now()<NT_MIN*1000)return false;
+  ntSend(t,sid,at,title,msg,tags).catch(()=>{});NTQ.push({s:sid,a:due,t:t});ntSave();return true;
+}
+// cancel the pending notifications whose id starts with `pre` (only ones still in the future)
+function ntCancel(pre){
+  const now=Date.now(),keep=[];
+  NTQ.forEach(x=>{if(x.s.indexOf(pre)===0){if(x.a-NT_LEAD*1000>now+500)fetch(NT_BASE+encodeURIComponent(x.t)+"/"+x.s+"/delete",{keepalive:true}).catch(()=>{})}else keep.push(x)});
+  NTQ=keep;ntSave();
+}
+function ntRest(){ntCancel("r");if(!TMR||!ntTopic())return;
+  ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة.",TMR.l?"arrow_forward":"stopwatch")}
+// cardio: every work/rest boundary from `from` (phase index) on; open-ended blocks are scheduled in chunks
+const NT_CD_CHUNK=20;
+function ntCardio(e,st,from){
+  if(!ntTopic()||!st||!st.run)return 0;const c=cdCfg(e),cyc=c.w+c.r;let ph=from||0,n=0;
+  while(n<NT_CD_CHUNK){const k=Math.floor(ph/2),restEnd=ph%2===1;
+    if(restEnd&&!c.r){ph++;continue}
+    if(c.n&&(k>=c.n||(restEnd&&k>=c.n-1)))break;
+    const due=st.run+(restEnd?(k+1)*cyc:k*cyc+c.w)*1000,last=c.n&&!restEnd&&k===c.n-1;
+    let ti,msg,tg;
+    if(last){ti="انتهى الكارديو";msg=cdP(c.n)+" كاملة. ارجع للبرنامج واحفظ.";tg="checkered_flag"}
+    else if(restEnd){ti="الدورة "+(k+2)+(c.n?" من "+c.n:"");msg="انتهت الاستراحة، ابدأ.";tg="arrow_forward"}
+    else if(c.r){ti="استراحة "+fmtS(c.r);msg="انتهت الدورة "+(k+1)+".";tg="pause_button"}
+    else{ti="الدورة "+(k+2)+(c.n?" من "+c.n:"");msg="انتهت الدورة "+(k+1)+".";tg="arrow_forward"}
+    ntAt("c"+st.run+"_"+ph,due,ti,msg,tg);ph++;n++}
+  return ph;
+}
+let NTC=null; // how far the running cardio block has been scheduled: {run, upto}
+try{NTC=JSON.parse(localStorage.getItem("dt-ntc")||"null")}catch(e){}
+const ntcSave=()=>{try{localStorage.setItem("dt-ntc",JSON.stringify(NTC))}catch(e){}};
+function ntCardioStart(e,st){ntCancel("c");NTC=null;const up=ntCardio(e,st,0);if(up){NTC={run:st.run,upto:up};ntcSave()}}
+function ntCardioStop(){ntCancel("c");NTC=null;ntcSave()}
+function startRest(sec,nx){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);saveTmr();ntRest();tickRest()}
+function stopRest(){const had=!!TMR;TMR=null;saveTmr();if(had)ntCancel("r");tickRest()}
 function tickRest(){
   const el=$("#rest");if(!el)return;
   if(!TMR){el.hidden=true;document.body.classList.remove("resting","rest-tx");return}
@@ -2324,6 +2372,7 @@ setInterval(()=>{const w=activeWo();if(!w)return;let cd=0;w.ex.forEach(x=>x.sets
   document.querySelectorAll("[data-tr]").forEach(el=>{const p=el.dataset.tr.split("-"),q=w.ex[+p[0]]&&w.ex[+p[0]].sets[+p[1]];if(q&&q.run){el.textContent=trTxt(q);el.classList.toggle("cd",q.run>Date.now())}});
   w.ex.forEach((e,ei)=>{if(!isCd(e))return;const st=e.sets[0];if(!st||!st.run||st.run>Date.now())return;const x=cdState(st,cdCfg(e));if(!x)return;
     if(x.end){cdStop(w,ei,true);return}
+    if(NTC&&NTC.run===st.run&&!cdCfg(e).n&&NTC.upto-x.ph<12){const up=ntCardio(e,st,NTC.upto);if(up>NTC.upto){NTC.upto=up;ntcSave()}}
     if(!CDP||CDP.id!==w.id+ei){CDP={id:w.id+ei,ph:x.ph,t:0}}
     else if(CDP.ph!==x.ph){CDP.ph=x.ph;CDP.t=0;if(x.work)sndSet();else tones(SND[sndKey()].end)}
     if(x.plen>6&&x.left<=3.05){const c2=Math.ceil(x.left);if(CDP.t!==c2){CDP.t=c2;tones(SND[sndKey()].tick)}}
@@ -2609,8 +2658,8 @@ function cdHTML(w,e,ei,prev){
 }
 function cdStop(w,ei,auto){
   const e=w.ex[ei],st=e&&e.sets[0];if(!st||!st.run)return;const x=cdState(st,cdCfg(e));
-  if(!x||x.cd){delete st.run;CD_N=0;saveWo(w.id);render();return}
-  st.r=String(x.done);st.ws=Math.round(x.ws);st.rs=Math.round(x.rs);st.pw=Math.round(x.pw||0);st.w="0";st.done=true;st.t=Date.now();delete st.run;CDP=null;
+  if(!x||x.cd){delete st.run;CD_N=0;ntCardioStop();saveWo(w.id);render();return}
+  st.r=String(x.done);st.ws=Math.round(x.ws);st.rs=Math.round(x.rs);st.pw=Math.round(x.pw||0);st.w="0";st.done=true;st.t=Date.now();delete st.run;CDP=null;if(!auto)ntCardioStop();else{NTC=null;ntcSave()}
   sndFinish();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(err){}saveWo(w.id);render();
 }
 let CDP=null; // last cardio phase heard, for its sounds
@@ -2721,7 +2770,8 @@ function openGymSet(){
     '<div class="fld"><label for="gs-snd">صوت المؤقت والجولات</label><div class="row" style="gap:8px;flex-wrap:nowrap"><select id="gs-snd" name="snd" class="sel" style="flex:1">'+Object.keys(SND).map(k=>'<option value="'+k+'"'+(k===sndKey()?" selected":"")+'>'+SND[k].n+'</option>').join("")+'</select><button class="btn sm" type="button" data-act="sndTry">تجربة</button></div></div>'+
     '<label class="chk"><input type="checkbox" name="cd"'+(S.gym.cd!==false?" checked":"")+'><span>نقرة في كل ثانية من آخر 3 ثوانٍ للمؤقت</span></label>'+
     '<label class="chk"><input type="checkbox" name="wl"'+(S.gym.wl!==false?" checked":"")+'><span>إبقاء الشاشة مضاءة أثناء الجلسة</span></label>'+
-    '<span class="lbl">الأصوات لا تعمل والآيفون على الوضع الصامت، ولا والشاشة مقفلة أو البرنامج في الخلفية؛ هذا حدّ من الآيفون لتطبيقات الويب. إبقاء الشاشة مضاءة يمنع القفل التلقائي، ويحتاج iOS 18.4 أو أحدث.</span>'+
+    '<span class="lbl">الأصوات لا تعمل والآيفون على الوضع الصامت، ولا والشاشة مقفلة أو البرنامج في الخلفية؛ هذا حدّ من الآيفون لتطبيقات الويب. إبقاء الشاشة مضاءة يمنع القفل التلقائي، ويحتاج iOS 18.4 أو أحدث. للتنبيه والشاشة مقفلة فعّل الإشعارات تحت.</span>'+
+    ntSetHTML()+
     '<div class="fld"><label for="gs-tr">العدات الباقية المستهدفة في كل جولة</label><input class="ltr" id="gs-tr" name="tr" type="number" inputmode="numeric" min="0" max="3" step="1" value="'+TR()+'" style="max-width:140px"><span class="lbl">صفر يعني أن الاقتراح يحسب كل جولة حتى الفشل.</span></div>'+
     '<p class="lbl" style="margin:0">تُستخدم لكل تمرين لم تحدد له راحة خاصة. عند انتهاء المؤقت يصدر البرنامج صوتاً إن كان مفتوحاً على الشاشة.</p>'+
     '<p class="err" id="gs-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
@@ -2732,9 +2782,19 @@ function openGymSet(){
     S.gym.rest=r;S.gym.wk=wk;S.gym.tr=tr;if(tx>0)S.gym.tx=tx;else delete S.gym.tx;
     const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="duo")S.gym.snd=sk;else delete S.gym.snd;
     if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;
+    const nton=!!fd.get("nt"),ntt=String(fd.get("ntt")||"").trim();
+    if(nton&&!/^[A-Za-z0-9_-]{8,64}$/.test(ntt)){const e=$("#gs-err");e.textContent="اسم القناة من 8 إلى 64 حرفاً إنجليزياً أو رقماً، بلا مسافات.";e.hidden=false;return}
+    if(nton||ntt)S.gym.nt={on:nton?1:0,t:ntt};
     saveConfig();closeSheet();render();wakeSync();
   });
 }
+function ntNewTopic(){const a="abcdefghjkmnpqrstuvwxyz23456789";let r="daftar-";const v=new Uint32Array(14);crypto.getRandomValues(v);v.forEach(x=>r+=a[x%a.length]);return r}
+function ntSetHTML(){if(!S.gym.nt||!S.gym.nt.t){S.gym.nt={on:0,t:ntNewTopic()};saveConfig()}const n=S.gym.nt,t=n.t;
+  return '<div class="ntbox"><label class="chk"><input type="checkbox" name="nt"'+(n.on?" checked":"")+'><span>إشعارات على الهاتف عند نهاية الراحة والانتقال والمؤقت ودورات الكارديو</span></label>'+
+    '<div class="fld"><label for="gs-ntt">اسم القناة في تطبيق ntfy</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input class="ltr" id="gs-ntt" name="ntt" maxlength="64" value="'+esc(t)+'" autocomplete="off" spellcheck="false" style="flex:1"><button class="btn sm" type="button" data-act="ntCopy">نسخ</button></div></div>'+
+    '<ol class="lbl ntsteps"><li>افتح تطبيق ntfy واضغط +.</li><li>الصق اسم القناة، واترك الخادم الافتراضي، ثم Subscribe.</li><li>فعّل الإشعارات هنا واحفظ، ثم اضغط «إرسال تجربة».</li></ol>'+
+    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="ntTest">إرسال تجربة</button><span class="lbl" id="gs-ntmsg" role="status"></span></div>'+
+    '<span class="lbl">يصل الإشعار خلال 5 ثوانٍ تقريباً قبل نهاية المؤقت أو بعدها، لأن الخادم يرسل الإشعارات المجدولة مرة كل 10 ثوانٍ. المؤقتات الأقصر من 15 ثانية لا يُرسل لها إشعار. اسم القناة هو كلمة سرها: من يعرفه يستطيع قراءة إشعاراتك.</span></div>'}
 // a new exercise goes before the cardio that ends a day; cardio itself goes last
 function exPlace(g,x){const i=g.ex.indexOf(x);if(i<0||x.k==="cardio")return;g.ex.splice(i,1);let j=g.ex.length;while(j>0&&g.ex[j-1].k==="cardio")j--;g.ex.splice(j,0,x)}
 function tplSync(w){
@@ -4547,9 +4607,9 @@ document.addEventListener("click",e=>{
     case "exDel":{if(confirmArm[a+id]){const g=findG(b.dataset.g);if(g){g.ex=g.ex.filter(x=>x.id!==id);saveConfig()}closeSheet();render();delete confirmArm[a+id]}else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف التمرين"},4000)}break}
     case "gymSet":openGymSet();break;
     case "cdGo":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei];if(!e)break;if(!e.sets.length)e.sets.push({w:"",r:"",done:false});
-      w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));const st=e.sets[0];st.done=false;st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();break}
+      w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));const st=e.sets[0];st.done=false;st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();ntCardioStart(e,st);CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();break}
     case "cdStop":{const w=activeWo();if(w)cdStop(w,+b.dataset.e,false);break}
-    case "cdRedo":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(!st)break;if(confirmArm[a]){delete confirmArm[a];st.done=false;st.r="";["ws","rs","pw","t"].forEach(k=>delete st[k]);saveWo(w.id);render()}else{confirmArm[a]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a];if(b.isConnected)b.textContent="إلغاء النتيجة والإعادة"},4000)}break}
+    case "cdRedo":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(!st)break;if(confirmArm[a]){delete confirmArm[a];ntCardioStop();st.done=false;st.r="";["ws","rs","pw","t"].forEach(k=>delete st[k]);saveWo(w.id);render()}else{confirmArm[a]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a];if(b.isConnected)b.textContent="إلغاء النتيجة والإعادة"},4000)}break}
     case "setTime":{const w=activeWo();if(!w)break;const ei=+b.dataset.e,si=+b.dataset.s,ex=w.ex[ei],st=ex&&ex.sets[si];if(!st)break;
       if(!st.run&&!st.done&&w.ex.some(x=>isCd(x)&&x.sets.some(q=>q.run))){showBanner("أوقف الكارديو أولاً.");break}
       if(st.done){st.done=false;delete st.t}
@@ -4571,16 +4631,19 @@ document.addEventListener("click",e=>{
     case "setAdd":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex){ex.sets.push({w:"",r:"",done:false});saveWo(w.id);tplSync(w);render()}break}
     case "setDel":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex&&ex.sets.length>1){ex.sets.pop();saveWo(w.id);tplSync(w);closeSheet();render()}break}
     case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest);closeSheet();render();break}
-    case "rtAdj":if(TMR){TMR.end+=(+b.dataset.n)*1000;TMR.total=Math.max(TMR.total,TMR.end-Date.now());if(TMR.end>Date.now())TMR.done=false;saveTmr();tickRest()}break;
+    case "ntCopy":{const i=$("#gs-ntt");if(i){try{navigator.clipboard.writeText(i.value);b.textContent="نُسخ"}catch(err){i.select()}}break}
+    case "ntTest":{const i=$("#gs-ntt"),m=$("#gs-ntmsg"),t=i&&i.value.trim();if(!/^[A-Za-z0-9_-]{8,64}$/.test(t||"")){if(m)m.textContent="اسم القناة غير صالح.";break}
+      if(m)m.textContent="جارٍ الإرسال…";ntSend(t,"","","دفتر التطور","تجربة: الإشعارات تعمل.","white_check_mark").then(r=>{if(m)m.textContent=r.ok?"أُرسل. إن لم يصلك خلال ثوانٍ، تأكد من الاشتراك بنفس الاسم.":"رفض الخادم الطلب ("+r.status+")."}).catch(()=>{if(m)m.textContent="تعذّر الاتصال بالخادم. تأكد من الإنترنت."});break}
+    case "rtAdj":if(TMR){TMR.end+=(+b.dataset.n)*1000;TMR.total=Math.max(TMR.total,TMR.end-Date.now());if(TMR.end>Date.now())TMR.done=false;saveTmr();ntRest();tickRest()}break;
     case "rtSkip":stopRest();render();break;
     case "sugApply":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(!ex)break;const sg=suggestEx(w,ex);if(!sg)break;
       ex.sets.forEach((st,i)=>{const q=sg.sets[i];if(!st.done&&q){st.w=String(q.w);st.r=String(q.r)}});saveWo(w.id);render(true);break}
     case "sndTry":{unlockAudio();const sel=$("#gs-snd");const k=sel&&SND[sel.value]?sel.value:sndKey();tones(SND[k].end);break}
     case "woFinish":{const w=activeWo();if(w)openSheet(woFinHTML(w),null);break}
     case "woFinGo":{const w=activeWo();if(!w){closeSheet();break}const n=woSets(w);closeSheet();
-      if(!n){delete S.wos[w.id];saveWo(w.id);stopRest();render();break}
+      ntCardioStop();if(!n){delete S.wos[w.id];saveWo(w.id);stopRest();render();break}
       w.ex=w.ex.map(x=>Object.assign({},x,{sets:x.sets.filter(q=>q.done)})).filter(x=>x.sets.length);w.end=new Date().toISOString();saveWo(w.id);stopRest();unlockAudio();sndFinish();markTraining(w.date);S.gsel=w.id;render();window.scrollTo(0,0);break}
-    case "woCancel":{const w=activeWo();if(!w)break;if(confirmArm.woC){delete confirmArm.woC;delete S.wos[w.id];saveWo(w.id);stopRest();render()}else{confirmArm.woC=1;b.textContent="اضغط مرة أخرى لحذف الجلسة";setTimeout(()=>{delete confirmArm.woC;if(b.isConnected)b.textContent="إلغاء الجلسة"},4000)}break}
+    case "woCancel":{const w=activeWo();if(!w)break;if(confirmArm.woC){delete confirmArm.woC;ntCardioStop();delete S.wos[w.id];saveWo(w.id);stopRest();render()}else{confirmArm.woC=1;b.textContent="اضغط مرة أخرى لحذف الجلسة";setTimeout(()=>{delete confirmArm.woC;if(b.isConnected)b.textContent="إلغاء الجلسة"},4000)}break}
     case "woAddEx":openAddEx();break;
     case "woView":{const w=S.wos[id];if(w)openSheet(woDetailHTML(w),null);break}
     case "woEdit":{const w=S.wos[id];if(w&&w.end)openWoEdit(w);break}
