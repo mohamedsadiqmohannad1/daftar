@@ -2793,7 +2793,7 @@ function ntSetHTML(){if(!S.gym.nt||!S.gym.nt.t){S.gym.nt={on:0,t:ntNewTopic()};s
   return '<div class="ntbox"><label class="chk"><input type="checkbox" name="nt"'+(n.on?" checked":"")+'><span>إشعارات على الهاتف عند نهاية الراحة والانتقال والمؤقت ودورات الكارديو</span></label>'+
     '<div class="fld"><label for="gs-ntt">اسم القناة في تطبيق ntfy</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input class="ltr" id="gs-ntt" name="ntt" maxlength="64" value="'+esc(t)+'" autocomplete="off" spellcheck="false" style="flex:1"><button class="btn sm" type="button" data-act="ntCopy">نسخ</button></div></div>'+
     '<ol class="lbl ntsteps"><li>افتح تطبيق ntfy واضغط +.</li><li>الصق اسم القناة، واترك الخادم الافتراضي، ثم Subscribe.</li><li>فعّل الإشعارات هنا واحفظ، ثم اضغط «إرسال تجربة».</li></ol>'+
-    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="ntTest">إرسال تجربة</button><span class="lbl" id="gs-ntmsg" role="status"></span></div>'+
+    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="ntTest">إرسال تجربة</button><button class="btn sm" type="button" data-act="ntTest" data-d="25">تجربة بعد 25 ثانية</button></div><span class="lbl" id="gs-ntmsg" role="status"></span>'+
     '<span class="lbl">يصل الإشعار خلال 5 ثوانٍ تقريباً قبل نهاية المؤقت أو بعدها، لأن الخادم يرسل الإشعارات المجدولة مرة كل 10 ثوانٍ. المؤقتات الأقصر من 15 ثانية لا يُرسل لها إشعار. اسم القناة هو كلمة سرها: من يعرفه يستطيع قراءة إشعاراتك.</span></div>'}
 // a new exercise goes before the cardio that ends a day; cardio itself goes last
 function exPlace(g,x){const i=g.ex.indexOf(x);if(i<0||x.k==="cardio")return;g.ex.splice(i,1);let j=g.ex.length;while(j>0&&g.ex[j-1].k==="cardio")j--;g.ex.splice(j,0,x)}
@@ -4633,7 +4633,7 @@ document.addEventListener("click",e=>{
     case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest);closeSheet();render();break}
     case "ntCopy":{const i=$("#gs-ntt");if(i){try{navigator.clipboard.writeText(i.value);b.textContent="نُسخ"}catch(err){i.select()}}break}
     case "ntTest":{const i=$("#gs-ntt"),m=$("#gs-ntmsg"),t=i&&i.value.trim();if(!/^[A-Za-z0-9_-]{8,64}$/.test(t||"")){if(m)m.textContent="اسم القناة غير صالح.";break}
-      if(m)m.textContent="جارٍ الإرسال…";ntSend(t,"","","دفتر التطور","تجربة: الإشعارات تعمل.","white_check_mark").then(r=>{if(m)m.textContent=r.ok?"أُرسل. إن لم يصلك خلال ثوانٍ، تأكد من الاشتراك بنفس الاسم.":"رفض الخادم الطلب ("+r.status+")."}).catch(()=>{if(m)m.textContent="تعذّر الاتصال بالخادم. تأكد من الإنترنت."});break}
+      const dl=+b.dataset.d||0;if(m)m.textContent="جارٍ الإرسال…";ntSend(t,"",dl?Date.now()+dl*1000:"","دفتر التطور",dl?"تجربة مجدولة: وصلت والشاشة مقفلة.":"تجربة: الإشعارات تعمل.","white_check_mark").then(r=>{if(m)m.textContent=r.ok?(dl?"جُدول. اقفل الهاتف الآن وانتظر حوالي 25 ثانية.":"أُرسل. إن لم يصلك خلال ثوانٍ، تأكد من الاشتراك بنفس الاسم."):"رفض الخادم الطلب ("+r.status+")."}).catch(()=>{if(m)m.textContent="تعذّر الاتصال بالخادم. تأكد من الإنترنت."});break}
     case "rtAdj":if(TMR){TMR.end+=(+b.dataset.n)*1000;TMR.total=Math.max(TMR.total,TMR.end-Date.now());if(TMR.end>Date.now())TMR.done=false;saveTmr();ntRest();tickRest()}break;
     case "rtSkip":stopRest();render();break;
     case "sugApply":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(!ex)break;const sg=suggestEx(w,ex);if(!sg)break;
