@@ -2276,7 +2276,7 @@ const PC_RX=/^https:\/\/api\.pushcut\.io\/[^\s\/?#]+\/notifications\/[^\s?#]+$/i
 const pcClean=u=>String(u||"").replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,"");
 const pcUrl=()=>{const c=pcCfg(),u=pcClean(c.url);return c.on&&PC_RX.test(u)?u:""};
 const ntOn=()=>!!(pcUrl()||ntTopic());
-function pcSend(url,title,text,delaySec,id){const b={title:title,text:text,isTimeSensitive:true};if(delaySec)b.delay=Math.max(1,Math.round(delaySec))+"s";if(id)b.id=id;
+function pcSend(url,title,text,delaySec,id){const c=pcCfg(),b={title:title,text:text};if(c.ts!==0)b.isTimeSensitive=true;if(delaySec)b.delay=Math.max(1,Math.round(delaySec))+"s";if(id&&c.nid!==1)b.id=id;
   return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})}
 function pcDel(id){const k=String(pcCfg().key||"").trim();if(!k)return;fetch(PC_API+"submittedNotifications/"+encodeURIComponent(id)+"?onlyScheduled=true",{method:"DELETE",headers:{"API-Key":k}}).catch(()=>{})}
 function ntAt(sid,due,title,msg,tags){
@@ -2817,7 +2817,7 @@ function openGymSet(){
     if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;
     {const pu=pcClean(fd.get("pcu")),pk=String(fd.get("pck")||"").trim(),pon=!!fd.get("pc");
       if(pon&&!PC_RX.test(pu)){const e=$("#gs-err");e.textContent="رابط Pushcut غير صحيح. انسخه من صفحة الإشعار في تطبيق Pushcut (Webhook).";e.hidden=false;return}
-      if(pon||pu||pk){S.gym.pc={on:pon?1:0,url:pu};if(pk)S.gym.pc.key=pk}}
+      if(pon||pu||pk){const o=S.gym.pc||{},same=pcClean(o.url)===pu;S.gym.pc={on:pon?1:0,url:pu};if(pk)S.gym.pc.key=pk;if(same){if(o.ts===0)S.gym.pc.ts=0;if(o.nid===1)S.gym.pc.nid=1}}}
     {const scn=String(fd.get("scn")||"").trim()||"Daftar Timer";S.gym.sc={on:fd.get("sc")?1:0,n:scn};if(fd.get("sca"))S.gym.sc.auto=1}
     const nton=!!fd.get("nt"),ntt=String(fd.get("ntt")||"").trim();
     if(nton&&!/^[A-Za-z0-9_-]{8,64}$/.test(ntt)){const e=$("#gs-err");e.textContent="اسم القناة من 8 إلى 64 حرفاً إنجليزياً أو رقماً، بلا مسافات.";e.hidden=false;return}
@@ -2830,7 +2830,7 @@ function pcSetHTML(){const c=pcCfg();
     '<div class="fld"><label for="gs-pcu">رابط Webhook للإشعار</label><input class="ltr" id="gs-pcu" name="pcu" value="'+esc(c.url||"")+'" placeholder="https://api.pushcut.io/…/notifications/Daftar" autocomplete="off" spellcheck="false"></div>'+
     '<div class="fld"><label for="gs-pck">مفتاح API (اختياري، لإلغاء الإشعار إذا أوقفت المؤقت)</label><input class="ltr" id="gs-pck" name="pck" value="'+esc(c.key||"")+'" autocomplete="off" spellcheck="false"></div>'+
     '<ol class="lbl ntsteps"><li>في Pushcut افتح Notifications واضغط +، وسمّه Daftar واحفظ.</li><li>افتح الإشعار وانسخ رابط Webhook، والصقه هنا.</li><li>المفتاح من Account ثم API Keys، إن وُجد في حسابك.</li></ol>'+
-    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="pcTest">إرسال تجربة</button><button class="btn sm" type="button" data-act="pcTest" data-d="25">تجربة بعد 25 ثانية</button></div><span class="lbl" id="gs-pcmsg" role="status"></span>'+
+    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="pcTest">إرسال تجربة</button><button class="btn sm" type="button" data-act="pcTest" data-d="25">تجربة بعد 25 ثانية</button><button class="btn sm" type="button" data-act="pcDiag">تشخيص</button></div><span class="lbl" id="gs-pcmsg" role="status" style="white-space:pre-line"></span>'+
     '<span class="lbl">عند تفعيله يُستعمل بدل ntfy.</span></div>'}
 function scSetHTML(){const c=scCfg();
   return '<div class="ntbox"><label class="chk"><input type="checkbox" name="sc"'+(c.on?" checked":"")+'><span>مؤقتات ساعة الآيفون: ترن والشاشة مقفلة</span></label>'+
@@ -4687,6 +4687,13 @@ document.addEventListener("click",e=>{
       if(m)m.textContent="جارٍ الإرسال…";
       pcSend(u,"دفتر التطور",dl?"تجربة مجدولة: وصلت والشاشة مقفلة.":"تجربة: الإشعارات تعمل.",dl,dl?"dtest"+Date.now():"").then(r=>r.text().then(t=>{if(m)m.textContent=r.ok?(dl?"قُبل الطلب ("+r.status+"). اقفل الهاتف الآن وانتظر 25 ثانية.":"أُرسل ("+r.status+"). يجب أن يصلك الآن."):"رفض الخادم الطلب ("+r.status+"): "+t.slice(0,120)}))
         .catch(()=>{if(m)m.textContent="منع المتصفح الطلب أو لا يوجد إنترنت. إن كان الإنترنت يعمل فخادم Pushcut لا يقبل الطلبات من صفحات الويب، وهذا الطريق لن ينفع."});break}
+    case "pcDiag":{const i=$("#gs-pcu"),m=$("#gs-pcmsg"),u=pcClean(i&&i.value);if(!PC_RX.test(u)){if(m)m.textContent="الرابط غير صحيح.";break}
+      const V=[["بلا محتوى",{}],["نص إنجليزي",{text:"Daftar test B"}],["عنوان ونص عربي",{title:"دفتر",text:"تجربة C"}],["مع حساس للوقت",{title:"دفتر",text:"تجربة D",isTimeSensitive:true}],["مع تأخير 15 ثانية",{text:"Daftar test E (15s)",delay:"15s"}],["مع تأخير ومعرّف",{text:"Daftar test F (20s)",delay:"20s",id:"dt"+Date.now()}]];
+      const out=[];if(m)m.textContent="جارٍ التشخيص…";
+      (async()=>{for(const [n,body] of V){let r="";try{const x=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});r=x.status+(x.ok?" ✓":" ✗ "+(await x.text()).slice(0,60))}catch(err){r="فشل الاتصال"}out.push(n+": "+r);if(m)m.textContent=out.join("\n")}
+        const ok=k=>/✓/.test(out[k]||"");const c=S.gym.pc||(S.gym.pc={on:0,url:u});c.url=u;
+        if(ok(2)&&!ok(3))c.ts=0;else delete c.ts;if(ok(4)&&!ok(5))c.nid=1;else delete c.nid;saveConfig();
+        if(m)m.textContent=out.join("\n")+"\n"+(ok(4)||ok(5)?"التأخير يعمل. انتظر الإشعارين المؤجلين والشاشة مقفلة.":"التأخير لم يُقبل.")})();break}
     case "scRest":if(TMR)scOpen([(TMR.end-Date.now())/1000]);break;
     case "scCd":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(st&&st.run)scOpen(cdBounds(e,st));break}
     case "scTest":{const i=$("#gs-scn");if(i&&i.value.trim()){S.gym.sc=Object.assign({},S.gym.sc||{},{n:i.value.trim()})}scOpen([20]);break}
