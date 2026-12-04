@@ -2531,7 +2531,7 @@ function fatigue(eid,name){ // average loss of reps-to-failure between consecuti
 const fresh=(s,i,d)=>e1x(s.w,eff(s)+i*d); // what set i says about strength before fatigue
 function sessStrength(sets,d){const v=sets.map((s,i)=>+s.w>0&&+s.r>0?fresh(s,i,d):0).filter(x=>x>0);return v.length?avg(v):0}
 function suggestEx(w,e){
-  if(exKind(e))return null;
+  if(S.gym.sug===false||exKind(e))return null;
   const h=exHistory(e.eid,e.name).filter(x=>x.w.start<w.start);if(!h.length)return null;
   const d=fatigue(e.eid,e.name),R=rng(e.eid),t=TR(),prevE=sessStrength(h[0].e.sets,d);if(!(prevE>0))return null;
   const doneE=sessStrength(e.sets.map(s=>s.done?s:{w:0,r:0}),d),E=doneE>0?doneE:prevE,last=h[0].e.sets;
@@ -2805,6 +2805,7 @@ function openGymSet(){
     '<label class="chk"><input type="checkbox" name="wl"'+(S.gym.wl!==false?" checked":"")+'><span>إبقاء الشاشة مضاءة أثناء الجلسة</span></label>'+
     '<span class="lbl">الأصوات لا تعمل والآيفون على الوضع الصامت، ولا والشاشة مقفلة أو البرنامج في الخلفية؛ هذا حدّ من الآيفون لتطبيقات الويب. إبقاء الشاشة مضاءة يمنع القفل التلقائي، ويحتاج iOS 18.4 أو أحدث. للتنبيه والهاتف مقفل أو وأنت خارج البرنامج فعّل الإشعارات تحت.</span>'+
     bqSetHTML()+
+    '<label class="chk"><input type="checkbox" name="sug"'+(S.gym.sug!==false?" checked":"")+'><span>إظهار «اقتراح اليوم» في التمارين</span></label>'+
     '<div class="fld"><label for="gs-tr">العدات الباقية المستهدفة في كل جولة</label><input class="ltr" id="gs-tr" name="tr" type="number" inputmode="numeric" min="0" max="3" step="1" value="'+TR()+'" style="max-width:140px"><span class="lbl">صفر يعني أن الاقتراح يحسب كل جولة حتى الفشل.</span></div>'+
     '<p class="lbl" style="margin:0">تُستخدم لكل تمرين لم تحدد له راحة خاصة. عند انتهاء المؤقت يصدر البرنامج صوتاً إن كان مفتوحاً على الشاشة.</p>'+
     '<p class="err" id="gs-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
@@ -2814,7 +2815,7 @@ function openGymSet(){
     const txr=String(fd.get("tx")||""),tx=txr===""?0:parseInt(txr,10);if(!Number.isFinite(tx)||tx<0||tx>900){const e=$("#gs-err");e.textContent="مؤقت الانتقال من 0 إلى 900 ثانية، أو اتركه فارغاً.";e.hidden=false;return}
     S.gym.rest=r;S.gym.wk=wk;S.gym.tr=tr;if(tx>0)S.gym.tx=tx;else delete S.gym.tx;
     const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="strong")S.gym.snd=sk;else delete S.gym.snd;
-    if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;
+    if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;if(fd.get("sug"))delete S.gym.sug;else S.gym.sug=false;
     {const bk=pcClean(fd.get("bqk")),bp=bqParse(fd.get("bqt"),fd.get("bqu")),bt=bp.tok,bu=bp.url,bon=!!fd.get("bq");
       if(bon&&(!/api\.day\.app\/[A-Za-z0-9]{8,64}/.test(bk)||!bt)){const e=$("#gs-err");e.textContent="لتفعيل Bark ضع رابط Bark ورمز QStash.";e.hidden=false;return}
       if(bon||bk||bt){S.gym.bq={on:bon?1:0,bark:bk,tok:bt};if(bu)S.gym.bq.qurl=bu;const sn=String(fd.get("bqs")||"").trim();if(sn&&sn!=="alarm")S.gym.bq.snd=sn;if(fd.get("bqc"))S.gym.bq.call=1}}
