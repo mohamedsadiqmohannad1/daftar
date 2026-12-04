@@ -355,7 +355,6 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .fsres>.fsh{display:flex;align-items:center;gap:8px;margin:10px 2px 2px}
 .fsres>.fsh::after{content:"";flex:1;height:1px;background:var(--line)}
 .ntbox{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:14px;padding:12px;margin:4px 0}
-.cd-sc{width:100%;margin-top:6px}
 .ntsteps{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:2px}
 .ctag{display:inline-block;font-size:11px;line-height:1.5;padding:0 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin:0 6px;vertical-align:middle;font-weight:500}
 .ctag.main{color:var(--accent);border-color:var(--accent)}.ctag.dessert{color:var(--warm);border-color:var(--warm)}
@@ -930,7 +929,7 @@ body.resting #tbar{top:calc(env(safe-area-inset-top,0px) + var(--resth,72px))}
   <main id="view" class="view"><div class="loading">جارٍ فتح السجل…</div></main>
 </div>
 
-<div id="rest" class="rest" hidden dir="rtl" lang="ar"><div class="rt-nx" hidden></div><div class="rt-in"><span class="rt-l">راحة</span><span class="rt-t num">0:00</span><div class="rt-btns"><button class="btn sm" data-act="rtAdj" data-n="-15">−15</button><button class="btn sm" data-act="rtAdj" data-n="15">+15</button><button class="btn sm" data-act="rtSkip">تخطي</button><button class="btn sm rt-sc" data-act="scRest" hidden aria-label="مؤقت ساعة الآيفون">⏰</button></div></div><div class="rt-b"><i></i></div></div>
+<div id="rest" class="rest" hidden dir="rtl" lang="ar"><div class="rt-nx" hidden></div><div class="rt-in"><span class="rt-l">راحة</span><span class="rt-t num">0:00</span><div class="rt-btns"><button class="btn sm" data-act="rtAdj" data-n="-15">−15</button><button class="btn sm" data-act="rtAdj" data-n="15">+15</button><button class="btn sm" data-act="rtSkip">تخطي</button></div></div><div class="rt-b"><i></i></div></div>
 <div id="sheet" hidden dir="rtl" lang="ar"><div class="sheet-card" role="dialog" aria-modal="true" id="sheet-card"></div></div>
 
 <script>
@@ -2255,27 +2254,11 @@ const setsP=n=>nAr(n,"جولة","جولتان","جولات","جولة"),exP=n=>n
 const fmtS=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
 const fmtDur=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")};
 const saveTmr=()=>{try{if(TMR)localStorage.setItem("dt-timer",JSON.stringify(TMR));else localStorage.removeItem("dt-timer")}catch(e){}};
-/* ---------- phone notifications through ntfy (work with the screen locked) ----------
-   ntfy.sh sends scheduled messages in a sweep every 10 s, so a message lands 0-10 s after the time asked for.
-   Asking NT_LEAD s early centres that window on the real end. The server refuses delays under 10 s. */
-const NT_BASE="https://ntfy.sh/",NT_LEAD=5,NT_MIN=10.5;
-const ntTopic=()=>{const n=S.gym&&S.gym.nt;return n&&n.on&&/^[A-Za-z0-9_-]{8,64}$/.test(n.t||"")?n.t:""};
-let NTQ=[];try{NTQ=JSON.parse(localStorage.getItem("dt-ntq")||"[]")}catch(e){}
-const ntSave=()=>{NTQ=NTQ.filter(x=>x.a>Date.now()-60000);try{localStorage.setItem("dt-ntq",JSON.stringify(NTQ))}catch(e){}};
-function ntSend(topic,sid,at,title,msg,tags){
-  let u=NT_BASE+encodeURIComponent(topic)+(sid?"/"+sid:"")+"?title="+encodeURIComponent(title)+"&priority=high&tags="+encodeURIComponent(tags||"stopwatch");
-  if(at)u+="&delay="+Math.round(at/1000);
-  return fetch(u,{method:"POST",body:msg,keepalive:true});
-}
-// schedule one notification for the moment `due` (ms); returns false when it is too close to schedule
-/* Pushcut: a native iPhone app; its webhook takes a delay, so the phone is told in advance and the app can stay closed */
-const PC_API="https://api.pushcut.io/v1/";
-const pcCfg=()=>S.gym.pc||{};
-const PC_RX=/^https:\/\/api\.pushcut\.io\/[^\s\/?#]+\/notifications\/[^\s?#]+$/i;
+/* ---------- phone notifications: Bark (native app, delivered through Apple) + QStash (free scheduler) ----------
+   When a timer starts, QStash is asked to call Bark at the end time, so the alert arrives with the app closed
+   or the screen locked. Each scheduled message gets an id back from QStash so a stopped or changed timer can cancel it. */
 // pasted text on iOS can carry spaces, line breaks or invisible direction marks
-const pcClean=u=>String(u||"").replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,"");
-const pcUrl=()=>{const c=pcCfg(),u=pcClean(c.url);return c.on&&PC_RX.test(u)?u:""};
-/* Bark (native app, delivers through Apple) + QStash (free scheduler that calls Bark when the time comes) */
+const pcClean=u=>String(u||"").replace(/[\s​-‏‪-‮⁦-⁩﻿]/g,"");
 const bqCfg=()=>S.gym.bq||{};
 const bqKey=()=>{const m=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(bqCfg().bark));return m?m[1]:""};
 // the token box also takes the whole .env block from the Upstash console
@@ -2284,32 +2267,34 @@ function bqParse(tokText,urlText){const t=String(tokText||""),m=/QSTASH_TOKEN\s*
 const bqTok=()=>pcClean(bqCfg().tok);
 const bqBase=()=>{const u=pcClean(bqCfg().qurl)||"https://qstash.upstash.io";return u.replace(/\/+$/,"")};
 const bqOn=()=>!!(bqCfg().on&&bqKey()&&bqTok());
+const ntOn=bqOn;
 function bqPush(key,title,body){return {device_key:key,title:title,body:body,level:"timeSensitive",group:"daftar",sound:"alarm"}}
 // schedule through QStash; resolves to {ok,status,id,text}
 function bqSched(key,tok,base,title,body,delaySec){
   return fetch(base+"/v2/publish/https://api.day.app/push",{method:"POST",headers:{"Authorization":"Bearer "+tok,"Content-Type":"application/json","Upstash-Delay":Math.max(1,Math.round(delaySec))+"s","Upstash-Retries":"0"},body:JSON.stringify(bqPush(key,title,body))})
     .then(r=>r.text().then(t=>{let id="";try{id=JSON.parse(t).messageId||""}catch(e){}return {ok:r.ok,status:r.status,id:id,text:t}}))}
 function bqDel(id,tok,base){if(!id)return;fetch(base+"/v2/messages/"+encodeURIComponent(id),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}}).catch(()=>{})}
-const ntOn=()=>!!(bqOn()||pcUrl()||ntTopic());
-function pcSend(url,title,text,delaySec,id){const c=pcCfg(),b={title:title,text:text};if(c.ts!==0)b.isTimeSensitive=true;if(delaySec)b.delay=Math.max(1,Math.round(delaySec))+"s";if(id&&c.nid!==1)b.id=id;
-  return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)})}
-function pcDel(id){const k=String(pcCfg().key||"").trim();if(!k)return;fetch(PC_API+"submittedNotifications/"+encodeURIComponent(id)+"?onlyScheduled=true",{method:"DELETE",headers:{"API-Key":k}}).catch(()=>{})}
-function ntAt(sid,due,title,msg,tags){
-  if(bqOn()){const d=(due-Date.now())/1000;if(d<2)return false;const q={s:sid,a:due,b:1};NTQ.push(q);ntSave();
-    bqSched(bqKey(),bqTok(),bqBase(),title,msg,d).then(r=>{if(r.id){q.q=r.id;ntSave()}}).catch(()=>{});return true}
-  const pu=pcUrl();
-  if(pu){const d=(due-Date.now())/1000;if(d<3)return false;pcSend(pu,title,msg,d,sid).catch(()=>{});NTQ.push({s:sid,a:due,p:1});ntSave();return true}
-  const t=ntTopic();if(!t)return false;const at=due-NT_LEAD*1000;if(at-Date.now()<NT_MIN*1000)return false;
-  ntSend(t,sid,at,title,msg,tags).catch(()=>{});NTQ.push({s:sid,a:due,t:t});ntSave();return true;
+// pending notifications: {s: our id, a: due time, q: QStash message id}; kept across reloads
+let NTQ=[];try{NTQ=JSON.parse(localStorage.getItem("dt-ntq")||"[]").filter(x=>x&&x.b)}catch(e){}
+const ntSave=()=>{NTQ=NTQ.filter(x=>x.a>Date.now()-60000);try{localStorage.setItem("dt-ntq",JSON.stringify(NTQ))}catch(e){}};
+const NT_PEND={}; // our id -> promise of the QStash id, while the publish request is still in flight
+// schedule one notification for the moment `due` (ms); false when it is too close to bother
+function ntAt(sid,due,title,msg){
+  if(!bqOn())return false;const d=(due-Date.now())/1000;if(d<2)return false;
+  const q={s:sid,a:due,b:1},tok=bqTok(),base=bqBase();NTQ.push(q);ntSave();
+  NT_PEND[sid]=bqSched(bqKey(),tok,base,title,msg,d).then(r=>{if(r.id){q.q=r.id;ntSave()}return r.id||""}).catch(()=>"").finally(()=>{setTimeout(()=>delete NT_PEND[sid],0)});
+  return true;
 }
 // cancel the pending notifications whose id starts with `pre` (only ones still in the future)
 function ntCancel(pre){
-  const now=Date.now(),keep=[];
-  NTQ.forEach(x=>{if(x.s.indexOf(pre)===0){if(x.b){if(x.a>now+500)bqDel(x.q,bqTok(),bqBase())}else if(x.p){if(x.a>now+500)pcDel(x.s)}else if(x.a-NT_LEAD*1000>now+500)fetch(NT_BASE+encodeURIComponent(x.t)+"/"+x.s+"/delete",{keepalive:true}).catch(()=>{})}else keep.push(x)});
+  const now=Date.now(),keep=[],tok=bqTok(),base=bqBase();
+  NTQ.forEach(x=>{if(x.s.indexOf(pre)!==0){keep.push(x);return}
+    if(x.a<=now+500)return;
+    if(x.q)bqDel(x.q,tok,base);else if(NT_PEND[x.s])NT_PEND[x.s].then(id=>bqDel(id,tok,base))});
   NTQ=keep;ntSave();
 }
 function ntRest(){ntCancel("r");if(!TMR||!ntOn())return;
-  ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة.",TMR.l?"arrow_forward":"stopwatch")}
+  ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة.")}
 // cardio: every work/rest boundary from `from` (phase index) on; open-ended blocks are scheduled in chunks
 const NT_CD_CHUNK=20;
 function ntCardio(e,st,from){
@@ -2318,12 +2303,12 @@ function ntCardio(e,st,from){
     if(restEnd&&!c.r){ph++;continue}
     if(c.n&&(k>=c.n||(restEnd&&k>=c.n-1)))break;
     const due=st.run+(restEnd?(k+1)*cyc:k*cyc+c.w)*1000,last=c.n&&!restEnd&&k===c.n-1;
-    let ti,msg,tg;
-    if(last){ti="انتهى الكارديو";msg=cdP(c.n)+" كاملة. ارجع للبرنامج واحفظ.";tg="checkered_flag"}
-    else if(restEnd){ti="الدورة "+(k+2)+(c.n?" من "+c.n:"");msg="انتهت الاستراحة، ابدأ.";tg="arrow_forward"}
-    else if(c.r){ti="استراحة "+fmtS(c.r);msg="انتهت الدورة "+(k+1)+".";tg="pause_button"}
-    else{ti="الدورة "+(k+2)+(c.n?" من "+c.n:"");msg="انتهت الدورة "+(k+1)+".";tg="arrow_forward"}
-    ntAt("c"+st.run+"_"+ph,due,ti,msg,tg);ph++;n++}
+    let ti,msg;
+    if(last){ti="انتهى الكارديو";msg=cdP(c.n)+" كاملة. ارجع للبرنامج واحفظ."}
+    else if(restEnd){ti="الدورة "+(k+2)+(c.n?" من "+c.n:"");msg="انتهت الاستراحة، ابدأ."}
+    else if(c.r){ti="استراحة "+fmtS(c.r);msg="انتهت الدورة "+(k+1)+"."}
+    else{ti="الدورة "+(k+2)+(c.n?" من "+c.n:"");msg="انتهت الدورة "+(k+1)+"."}
+    ntAt("c"+st.run+"_"+ph,due,ti,msg);ph++;n++}
   return ph;
 }
 let NTC=null; // how far the running cardio block has been scheduled: {run, upto}
@@ -2331,25 +2316,7 @@ try{NTC=JSON.parse(localStorage.getItem("dt-ntc")||"null")}catch(e){}
 const ntcSave=()=>{try{localStorage.setItem("dt-ntc",JSON.stringify(NTC))}catch(e){}};
 function ntCardioStart(e,st){ntCancel("c");NTC=null;const up=ntCardio(e,st,0);if(up){NTC={run:st.run,upto:up};ntcSave()}}
 function ntCardioStop(){ntCancel("c");NTC=null;ntcSave()}
-/* ---------- iPhone Clock timers through a shortcut: the only alarm that rings with the screen locked ----------
-   The shortcut receives seconds separated by commas and starts one Clock timer for each (iOS 17+ runs several at once). */
-const scCfg=()=>S.gym.sc||{};
-const scOn=()=>!!scCfg().on;
-const scName=()=>String(scCfg().n||"Daftar Timer").trim()||"Daftar Timer";
-function scOpen(secs){
-  secs=secs.map(x=>Math.round(x)).filter(x=>x>=2);if(!secs.length)return false;
-  const u="shortcuts://run-shortcut?name="+encodeURIComponent(scName())+"&input=text&text="+encodeURIComponent(secs.join(","));
-  if(typeof window.__SCHOOK==="function")window.__SCHOOK(u);else location.href=u;return true;
-}
-// seconds from now to every work/rest boundary of a running cardio block (open-ended blocks: the next 30)
-function cdBounds(e,st){
-  const c=cdCfg(e),cyc=c.w+c.r,now=Date.now(),o=[];
-  for(let ph=0;o.length<30&&ph<400;ph++){const k=Math.floor(ph/2),restEnd=ph%2===1;
-    if(restEnd&&!c.r)continue;if(c.n&&(k>=c.n||(restEnd&&k>=c.n-1)))break;
-    const due=st.run+(restEnd?(k+1)*cyc:k*cyc+c.w)*1000;if(due-now>1500)o.push((due-now)/1000)}
-  return o;
-}
-function startRest(sec,nx){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);saveTmr();ntRest();tickRest();if(scOn()&&scCfg().auto)scOpen([sec])}
+function startRest(sec,nx){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);saveTmr();ntRest();tickRest()}
 function stopRest(){const had=!!TMR;TMR=null;saveTmr();if(had)ntCancel("r");tickRest()}
 function tickRest(){
   const el=$("#rest");if(!el)return;
@@ -2358,7 +2325,6 @@ function tickRest(){
   if(left<=0&&!TMR.done){TMR.done=true;saveTmr();beep()}
   else if(left>0&&left<=3.05&&S.gym.cd!==false&&TMR.total>6000){const c=Math.ceil(left);if(TMR.ct!==c){TMR.ct=c;if(c<=3)tones(SND[sndKey()].tick)}}
   if(left<=-8){stopRest();return}
-  const scb=el.querySelector(".rt-sc");if(scb)scb.hidden=!scOn()||left<=1;
   el.hidden=false;document.body.classList.add("resting");if(el.offsetHeight)document.documentElement.style.setProperty("--resth",el.offsetHeight+"px");
   el.querySelector(".rt-t").textContent=left>0?fmtS(left):"0:00";
   el.querySelector(".rt-l").textContent=TMR.l?(left>0?"انتقال":"ابدأ الآن"):(left>0?"راحة":"انتهت الراحة");
@@ -2700,7 +2666,7 @@ function cdHTML(w,e,ei,prev){
   const c=cdCfg(e),st=e.sets[0]||{},pl=prev&&prev.find(q=>q&&q.done!==false&&+q.r>=0);
   const pv=pl?'<div class="cd-prev">المرة السابقة: <b>'+L(cdTxt(pl))+'</b></div>':"";
   if(st.done)return '<div class="cd-box done"><div class="cd-ph">النتيجة</div><div class="cd-big num">'+L(cdTxt(st))+'</div><div class="cd-sub">عمل '+fmtS(+st.ws||0)+(+st.rs>0?' · استراحة '+fmtS(+st.rs):'')+' · '+fmtS(c.w)+(c.r?' / '+fmtS(c.r):'')+'</div>'+pv+'</div><button class="sw-add" data-act="cdRedo" data-e="'+ei+'">إلغاء النتيجة والإعادة</button>';
-  if(st.run)return '<div class="cd-box run" data-cx="'+ei+'">'+cdLiveHTML(e,st)+'</div><button class="btn danger cd-go" data-act="cdStop" data-e="'+ei+'">'+(st.run>Date.now()?"إلغاء":"إيقاف وحفظ")+'</button>'+(scOn()?'<button class="btn sm cd-sc" data-act="scCd" data-e="'+ei+'">⏰ ضع الدورات في ساعة الآيفون</button>':'');
+  if(st.run)return '<div class="cd-box run" data-cx="'+ei+'">'+cdLiveHTML(e,st)+'</div><button class="btn danger cd-go" data-act="cdStop" data-e="'+ei+'">'+(st.run>Date.now()?"إلغاء":"إيقاف وحفظ")+'</button>';
   return '<div class="cd-box"><div class="cd-set"><label><span>الدورة (ثانية)</span><input id="cx-'+ei+'-cw" class="keep ltr sw-in" type="number" inputmode="numeric" min="5" max="3600" step="5" value="'+c.w+'"></label>'+
     '<label><span>دورة الاستراحة (ثانية)</span><input id="cx-'+ei+'-cr" class="keep ltr sw-in" type="number" inputmode="numeric" min="0" max="1800" step="5" value="'+(c.r||"")+'" placeholder="بلا"></label>'+
     '<label><span>عدد الدورات</span><input id="cx-'+ei+'-cn" class="keep ltr sw-in" type="number" inputmode="numeric" min="0" max="200" step="1" value="'+(c.n||"")+'" placeholder="مفتوح"></label></div>'+
@@ -2820,8 +2786,8 @@ function openGymSet(){
     '<div class="fld"><label for="gs-snd">صوت المؤقت والجولات</label><div class="row" style="gap:8px;flex-wrap:nowrap"><select id="gs-snd" name="snd" class="sel" style="flex:1">'+Object.keys(SND).map(k=>'<option value="'+k+'"'+(k===sndKey()?" selected":"")+'>'+SND[k].n+'</option>').join("")+'</select><button class="btn sm" type="button" data-act="sndTry">تجربة</button></div></div>'+
     '<label class="chk"><input type="checkbox" name="cd"'+(S.gym.cd!==false?" checked":"")+'><span>نقرة في كل ثانية من آخر 3 ثوانٍ للمؤقت</span></label>'+
     '<label class="chk"><input type="checkbox" name="wl"'+(S.gym.wl!==false?" checked":"")+'><span>إبقاء الشاشة مضاءة أثناء الجلسة</span></label>'+
-    '<span class="lbl">الأصوات لا تعمل والآيفون على الوضع الصامت، ولا والشاشة مقفلة أو البرنامج في الخلفية؛ هذا حدّ من الآيفون لتطبيقات الويب. إبقاء الشاشة مضاءة يمنع القفل التلقائي، ويحتاج iOS 18.4 أو أحدث. للتنبيه والشاشة مقفلة فعّل الإشعارات تحت.</span>'+
-    bqSetHTML()+pcSetHTML()+scSetHTML()+ntSetHTML()+
+    '<span class="lbl">الأصوات لا تعمل والآيفون على الوضع الصامت، ولا والشاشة مقفلة أو البرنامج في الخلفية؛ هذا حدّ من الآيفون لتطبيقات الويب. إبقاء الشاشة مضاءة يمنع القفل التلقائي، ويحتاج iOS 18.4 أو أحدث. للتنبيه والهاتف مقفل أو وأنت خارج البرنامج فعّل الإشعارات تحت.</span>'+
+    bqSetHTML()+
     '<div class="fld"><label for="gs-tr">العدات الباقية المستهدفة في كل جولة</label><input class="ltr" id="gs-tr" name="tr" type="number" inputmode="numeric" min="0" max="3" step="1" value="'+TR()+'" style="max-width:140px"><span class="lbl">صفر يعني أن الاقتراح يحسب كل جولة حتى الفشل.</span></div>'+
     '<p class="lbl" style="margin:0">تُستخدم لكل تمرين لم تحدد له راحة خاصة. عند انتهاء المؤقت يصدر البرنامج صوتاً إن كان مفتوحاً على الشاشة.</p>'+
     '<p class="err" id="gs-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
@@ -2835,13 +2801,6 @@ function openGymSet(){
     {const bk=pcClean(fd.get("bqk")),bp=bqParse(fd.get("bqt"),fd.get("bqu")),bt=bp.tok,bu=bp.url,bon=!!fd.get("bq");
       if(bon&&(!/api\.day\.app\/[A-Za-z0-9]{8,64}/.test(bk)||!bt)){const e=$("#gs-err");e.textContent="لتفعيل Bark ضع رابط Bark ورمز QStash.";e.hidden=false;return}
       if(bon||bk||bt){S.gym.bq={on:bon?1:0,bark:bk,tok:bt};if(bu)S.gym.bq.qurl=bu}}
-    {const pu=pcClean(fd.get("pcu")),pk=String(fd.get("pck")||"").trim(),pon=!!fd.get("pc");
-      if(pon&&!PC_RX.test(pu)){const e=$("#gs-err");e.textContent="رابط Pushcut غير صحيح. انسخه من صفحة الإشعار في تطبيق Pushcut (Webhook).";e.hidden=false;return}
-      if(pon||pu||pk){const o=S.gym.pc||{},same=pcClean(o.url)===pu;S.gym.pc={on:pon?1:0,url:pu};if(pk)S.gym.pc.key=pk;if(same){if(o.ts===0)S.gym.pc.ts=0;if(o.nid===1)S.gym.pc.nid=1}}}
-    {const scn=String(fd.get("scn")||"").trim()||"Daftar Timer";S.gym.sc={on:fd.get("sc")?1:0,n:scn};if(fd.get("sca"))S.gym.sc.auto=1}
-    const nton=!!fd.get("nt"),ntt=String(fd.get("ntt")||"").trim();
-    if(nton&&!/^[A-Za-z0-9_-]{8,64}$/.test(ntt)){const e=$("#gs-err");e.textContent="اسم القناة من 8 إلى 64 حرفاً إنجليزياً أو رقماً، بلا مسافات.";e.hidden=false;return}
-    if(nton||ntt)S.gym.nt={on:nton?1:0,t:ntt};
     saveConfig();closeSheet();render();wakeSync();
   });
 }
@@ -2850,29 +2809,8 @@ function bqSetHTML(){const c=bqCfg();
     '<div class="fld"><label for="gs-bqk">رابط Bark (فيه مفتاحك)</label><input class="ltr" id="gs-bqk" name="bqk" value="'+esc(c.bark||"")+'" placeholder="https://api.day.app/…" autocomplete="off" spellcheck="false"></div>'+
     '<div class="fld"><label for="gs-bqt">QSTASH_TOKEN (أو الصق مربع .env كاملاً)</label><input class="ltr" id="gs-bqt" name="bqt" value="'+esc(c.tok||"")+'" autocomplete="off" spellcheck="false"></div>'+
     '<div class="fld"><label for="gs-bqu">QSTASH_URL (اتركه فارغاً إن لم يختلف)</label><input class="ltr" id="gs-bqu" name="bqu" value="'+esc(c.qurl||"")+'" placeholder="https://qstash.upstash.io" autocomplete="off" spellcheck="false"></div>'+
-    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="bqDiag">تشخيص</button></div><span class="lbl" id="gs-bqmsg" role="status" style="white-space:pre-line"></span>'+
-    '<span class="lbl">عند تفعيله يُستعمل بدل Pushcut وntfy.</span></div>'}
-function pcSetHTML(){const c=pcCfg();
-  return '<div class="ntbox"><label class="chk"><input type="checkbox" name="pc"'+(c.on?" checked":"")+'><span>إشعارات Pushcut عند نهاية الراحة والانتقال والمؤقت ودورات الكارديو</span></label>'+
-    '<div class="fld"><label for="gs-pcu">رابط Webhook للإشعار</label><input class="ltr" id="gs-pcu" name="pcu" value="'+esc(c.url||"")+'" placeholder="https://api.pushcut.io/…/notifications/Daftar" autocomplete="off" spellcheck="false"></div>'+
-    '<div class="fld"><label for="gs-pck">مفتاح API (اختياري، لإلغاء الإشعار إذا أوقفت المؤقت)</label><input class="ltr" id="gs-pck" name="pck" value="'+esc(c.key||"")+'" autocomplete="off" spellcheck="false"></div>'+
-    '<ol class="lbl ntsteps"><li>في Pushcut افتح Notifications واضغط +، وسمّه Daftar واحفظ.</li><li>افتح الإشعار وانسخ رابط Webhook، والصقه هنا.</li><li>المفتاح من Account ثم API Keys، إن وُجد في حسابك.</li></ol>'+
-    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="pcTest">إرسال تجربة</button><button class="btn sm" type="button" data-act="pcTest" data-d="25">تجربة بعد 25 ثانية</button><button class="btn sm" type="button" data-act="pcDiag">تشخيص</button></div><span class="lbl" id="gs-pcmsg" role="status" style="white-space:pre-line"></span>'+
-    '<span class="lbl">عند تفعيله يُستعمل بدل ntfy.</span></div>'}
-function scSetHTML(){const c=scCfg();
-  return '<div class="ntbox"><label class="chk"><input type="checkbox" name="sc"'+(c.on?" checked":"")+'><span>مؤقتات ساعة الآيفون: ترن والشاشة مقفلة</span></label>'+
-    '<div class="fld"><label for="gs-scn">اسم الاختصار</label><input class="ltr" id="gs-scn" name="scn" maxlength="60" value="'+esc(c.n||"Daftar Timer")+'" autocomplete="off" spellcheck="false"></div>'+
-    '<label class="chk"><input type="checkbox" name="sca"'+(c.auto?" checked":"")+'><span>افتحه تلقائياً مع كل راحة وعند بدء الكارديو</span></label>'+
-    '<ol class="lbl ntsteps"><li>في تطبيق الاختصارات اضغط + وسمّه بنفس الاسم أعلاه.</li><li>أضف Split Text، واجعل الفاصل Custom واكتب فيه فاصلة , والنص Shortcut Input.</li><li>أضف Repeat with Each على Split Text.</li><li>داخل التكرار أضف Start Timer، واضغط على المدة واختر Repeat Item، والوحدة seconds.</li><li>احفظ، ثم اضغط «تجربة 20 ثانية» هنا.</li></ol>'+
-    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="scTest">تجربة 20 ثانية</button></div>'+
-    '<span class="lbl">بدون الفتح التلقائي يظهر زر ⏰ في شريط الراحة وفي الكارديو، تضغطه قبل قفل الهاتف. بعد التشغيل ارجع للبرنامج من «◀» أعلى الشاشة. المؤقتات لا تُلغى تلقائياً إذا أوقفت الراحة أو الكارديو مبكراً؛ ألغها من شاشة القفل أو تطبيق الساعة.</span></div>'}
-function ntNewTopic(){const a="abcdefghjkmnpqrstuvwxyz23456789";let r="daftar-";const v=new Uint32Array(14);crypto.getRandomValues(v);v.forEach(x=>r+=a[x%a.length]);return r}
-function ntSetHTML(){if(!S.gym.nt||!S.gym.nt.t){S.gym.nt={on:0,t:ntNewTopic()};saveConfig()}const n=S.gym.nt,t=n.t;
-  return '<div class="ntbox"><label class="chk"><input type="checkbox" name="nt"'+(n.on?" checked":"")+'><span>إشعارات على الهاتف عند نهاية الراحة والانتقال والمؤقت ودورات الكارديو</span></label>'+
-    '<div class="fld"><label for="gs-ntt">اسم القناة في تطبيق ntfy</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input class="ltr" id="gs-ntt" name="ntt" maxlength="64" value="'+esc(t)+'" autocomplete="off" spellcheck="false" style="flex:1"><button class="btn sm" type="button" data-act="ntCopy">نسخ</button></div></div>'+
-    '<ol class="lbl ntsteps"><li>افتح تطبيق ntfy واضغط +.</li><li>الصق اسم القناة، واترك الخادم الافتراضي، ثم Subscribe.</li><li>فعّل الإشعارات هنا واحفظ، ثم اضغط «إرسال تجربة».</li></ol>'+
-    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="ntTest">إرسال تجربة</button><button class="btn sm" type="button" data-act="ntTest" data-d="25">تجربة بعد 25 ثانية</button></div><span class="lbl" id="gs-ntmsg" role="status"></span>'+
-    '<span class="lbl">يصل الإشعار خلال 5 ثوانٍ تقريباً قبل نهاية المؤقت أو بعدها، لأن الخادم يرسل الإشعارات المجدولة مرة كل 10 ثوانٍ. المؤقتات الأقصر من 15 ثانية لا يُرسل لها إشعار. اسم القناة هو كلمة سرها: من يعرفه يستطيع قراءة إشعاراتك.</span></div>'}
+    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="bqDiag">تشخيص الاتصال</button><button class="btn sm" type="button" data-act="bqCases">اختبار كل الحالات</button></div><span class="lbl" id="gs-bqmsg" role="status" style="white-space:pre-line"></span>'+
+    '<span class="lbl">«اختبار كل الحالات» يعمل بعد التفعيل والحفظ، ويمرّ على نفس الطريق الذي يستعمله التمرين.</span></div>'}
 // a new exercise goes before the cardio that ends a day; cardio itself goes last
 function exPlace(g,x){const i=g.ex.indexOf(x);if(i<0||x.k==="cardio")return;g.ex.splice(i,1);let j=g.ex.length;while(j>0&&g.ex[j-1].k==="cardio")j--;g.ex.splice(j,0,x)}
 function tplSync(w){
@@ -4685,7 +4623,7 @@ document.addEventListener("click",e=>{
     case "exDel":{if(confirmArm[a+id]){const g=findG(b.dataset.g);if(g){g.ex=g.ex.filter(x=>x.id!==id);saveConfig()}closeSheet();render();delete confirmArm[a+id]}else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف التمرين"},4000)}break}
     case "gymSet":openGymSet();break;
     case "cdGo":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei];if(!e)break;if(!e.sets.length)e.sets.push({w:"",r:"",done:false});
-      w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));const st=e.sets[0];st.done=false;st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();ntCardioStart(e,st);CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();if(scOn()&&scCfg().auto)scOpen(cdBounds(e,st));break}
+      w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));const st=e.sets[0];st.done=false;st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();ntCardioStart(e,st);CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();break}
     case "cdStop":{const w=activeWo();if(w)cdStop(w,+b.dataset.e,false);break}
     case "cdRedo":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(!st)break;if(confirmArm[a]){delete confirmArm[a];ntCardioStop();st.done=false;st.r="";["ws","rs","pw","t"].forEach(k=>delete st[k]);saveWo(w.id);render()}else{confirmArm[a]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a];if(b.isConnected)b.textContent="إلغاء النتيجة والإعادة"},4000)}break}
     case "setTime":{const w=activeWo();if(!w)break;const ei=+b.dataset.e,si=+b.dataset.s,ex=w.ex[ei],st=ex&&ex.sets[si];if(!st)break;
@@ -4709,11 +4647,12 @@ document.addEventListener("click",e=>{
     case "setAdd":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex){ex.sets.push({w:"",r:"",done:false});saveWo(w.id);tplSync(w);render()}break}
     case "setDel":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex&&ex.sets.length>1){ex.sets.pop();saveWo(w.id);tplSync(w);closeSheet();render()}break}
     case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest);closeSheet();render();break}
-    case "pcTest":{const i=$("#gs-pcu"),m=$("#gs-pcmsg"),u=pcClean(i&&i.value),dl=+b.dataset.d||0;if(i&&i.value!==u)i.value=u;
-      if(!PC_RX.test(u||"")){if(m)m.textContent="الرابط غير صحيح: يجب أن يبدأ بـ https://api.pushcut.io/ وينتهي بـ /notifications/ واسم الإشعار.";break}
-      if(m)m.textContent="جارٍ الإرسال…";
-      pcSend(u,"دفتر التطور",dl?"تجربة مجدولة: وصلت والشاشة مقفلة.":"تجربة: الإشعارات تعمل.",dl,dl?"dtest"+Date.now():"").then(r=>r.text().then(t=>{if(m)m.textContent=r.ok?(dl?"قُبل الطلب ("+r.status+"). اقفل الهاتف الآن وانتظر 25 ثانية.":"أُرسل ("+r.status+"). يجب أن يصلك الآن."):"رفض الخادم الطلب ("+r.status+"): "+t.slice(0,120)}))
-        .catch(()=>{if(m)m.textContent="منع المتصفح الطلب أو لا يوجد إنترنت. إن كان الإنترنت يعمل فخادم Pushcut لا يقبل الطلبات من صفحات الويب، وهذا الطريق لن ينفع."});break}
+    case "bqCases":{const m=$("#gs-bqmsg");if(!bqOn()){if(m)m.textContent="فعّل Bark واحفظ الإعدادات أولاً، ثم افتحها واضغط هذا الزر.";break}
+      const now=Date.now(),C=[[20,"انتهت الراحة","انتهت الراحة، ابدأ الجولة.","الراحة بعد جولة أو مؤقت علامة المؤقت"],[30,"ابدأ: Lateral Raise","انتهى وقت الانتقال، ابدأ التمرين التالي.","الانتقال بين تمرينين"],[40,"استراحة 0:30","انتهت الدورة 1.","نهاية دورة كارديو"],[50,"الدورة 2 من 10","انتهت الاستراحة، ابدأ.","نهاية استراحة كارديو"],[60,"انتهى الكارديو","10 دورات كاملة. ارجع للبرنامج واحفظ.","آخر دورة"]];
+      ntCancel("x");C.forEach((c,i)=>ntAt("x"+now+"_"+i,now+c[0]*1000,c[1],c[2]));
+      // the cancel path a stopped timer uses, hit while the publish request is still in flight
+      ntAt("xc"+now,now+45000,"خطأ في الإلغاء","هذا الإشعار كان يجب أن يُلغى. أخبر Claude.");ntCancel("xc");
+      if(m)m.textContent="جُدولت 5 إشعارات، وأُلغي سادس فوراً. اقفل الهاتف الآن:\n"+C.map(c=>"بعد "+c[0]+" ث: «"+c[1]+"» ("+c[3]+")").join("\n")+"\nإذا وصل «خطأ في الإلغاء» فالإلغاء لا يعمل.";break}
     case "bqDiag":{const m=$("#gs-bqmsg"),km=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(($("#gs-bqk")||{}).value)),bp=bqParse(($("#gs-bqt")||{}).value,($("#gs-bqu")||{}).value),tok=bp.tok,base=(bp.url||"https://qstash.upstash.io").replace(/\/+$/,"");
       if(bp.url&&$("#gs-bqu")&&!pcClean($("#gs-bqu").value))$("#gs-bqu").value=bp.url;if($("#gs-bqt")&&$("#gs-bqt").value!==tok)$("#gs-bqt").value=tok;
       if(!km||!tok){if(m)m.textContent="ضع رابط Bark ورمز QStash أولاً.";break}
@@ -4725,19 +4664,6 @@ document.addEventListener("click",e=>{
         if(!b.id){say("٢. لم يُرجع الخادم رقم الرسالة، فلا يمكن الإلغاء.");return}
         try{const r=await fetch(base+"/v2/messages/"+encodeURIComponent(b.id),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}});say("٢. إلغاء إشعار مجدول بعد 35 ثانية: "+r.status+(r.ok?" ✓":" ✗"))}catch(err){say("٢. الإلغاء: فشل الاتصال")}
         say("اقفل الهاتف الآن. المفروض يصلك إشعار واحد بعد 20 ثانية، ولا يصلك الثاني.")})();break}
-    case "pcDiag":{const i=$("#gs-pcu"),m=$("#gs-pcmsg"),u=pcClean(i&&i.value);if(!PC_RX.test(u)){if(m)m.textContent="الرابط غير صحيح.";break}
-      const V=[["بلا محتوى",{}],["نص إنجليزي",{text:"Daftar test B"}],["عنوان ونص عربي",{title:"دفتر",text:"تجربة C"}],["مع حساس للوقت",{title:"دفتر",text:"تجربة D",isTimeSensitive:true}],["مع تأخير 15 ثانية",{text:"Daftar test E (15s)",delay:"15s"}],["مع تأخير ومعرّف",{text:"Daftar test F (20s)",delay:"20s",id:"dt"+Date.now()}]];
-      const out=[];if(m)m.textContent="جارٍ التشخيص…";
-      (async()=>{for(const [n,body] of V){let r="";try{const x=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});r=x.status+(x.ok?" ✓":" ✗ "+(await x.text()).slice(0,60))}catch(err){r="فشل الاتصال"}out.push(n+": "+r);if(m)m.textContent=out.join("\n")}
-        const ok=k=>/✓/.test(out[k]||"");const c=S.gym.pc||(S.gym.pc={on:0,url:u});c.url=u;
-        if(ok(2)&&!ok(3))c.ts=0;else delete c.ts;if(ok(4)&&!ok(5))c.nid=1;else delete c.nid;saveConfig();
-        if(m)m.textContent=out.join("\n")+"\n"+(ok(4)||ok(5)?"التأخير يعمل. انتظر الإشعارين المؤجلين والشاشة مقفلة.":"التأخير لم يُقبل.")})();break}
-    case "scRest":if(TMR)scOpen([(TMR.end-Date.now())/1000]);break;
-    case "scCd":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(st&&st.run)scOpen(cdBounds(e,st));break}
-    case "scTest":{const i=$("#gs-scn");if(i&&i.value.trim()){S.gym.sc=Object.assign({},S.gym.sc||{},{n:i.value.trim()})}scOpen([20]);break}
-    case "ntCopy":{const i=$("#gs-ntt");if(i){try{navigator.clipboard.writeText(i.value);b.textContent="نُسخ"}catch(err){i.select()}}break}
-    case "ntTest":{const i=$("#gs-ntt"),m=$("#gs-ntmsg"),t=i&&i.value.trim();if(!/^[A-Za-z0-9_-]{8,64}$/.test(t||"")){if(m)m.textContent="اسم القناة غير صالح.";break}
-      const dl=+b.dataset.d||0;if(m)m.textContent="جارٍ الإرسال…";ntSend(t,"",dl?Date.now()+dl*1000:"","دفتر التطور",dl?"تجربة مجدولة: وصلت والشاشة مقفلة.":"تجربة: الإشعارات تعمل.","white_check_mark").then(r=>{if(m)m.textContent=r.ok?(dl?"جُدول. اقفل الهاتف الآن وانتظر حوالي 25 ثانية.":"أُرسل. إن لم يصلك خلال ثوانٍ، تأكد من الاشتراك بنفس الاسم."):"رفض الخادم الطلب ("+r.status+")."}).catch(()=>{if(m)m.textContent="تعذّر الاتصال بالخادم. تأكد من الإنترنت."});break}
     case "rtAdj":if(TMR){TMR.end+=(+b.dataset.n)*1000;TMR.total=Math.max(TMR.total,TMR.end-Date.now());if(TMR.end>Date.now())TMR.done=false;saveTmr();ntRest();tickRest()}break;
     case "rtSkip":stopRest();render();break;
     case "sugApply":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(!ex)break;const sg=suggestEx(w,ex);if(!sg)break;
