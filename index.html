@@ -2233,7 +2233,12 @@ function openGroup(g){
 // S.gym = {groups:[{id,name,ex:[{id,name,sets,rest}]}], rest}; workouts/{id} = {id,gid,gname,date,start,end,ex:[{eid,name,rest,sets:[{w,r,done}]}]}
 let TMR=null;try{TMR=JSON.parse(localStorage.getItem("dt-timer")||"null")}catch(e){}
 let ACX=null;
-function unlockAudio(){try{if(!ACX){const C=window.AudioContext||window.webkitAudioContext;if(C)ACX=new C()}if(ACX&&ACX.state!=="running")ACX.resume()}catch(e){}}
+// iOS: another app's sound (a Bark notification, a call) can leave the context "interrupted" for good -> rebuild it on the next tap
+function unlockAudio(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  if(ACX&&(ACX.state==="interrupted"||ACX.state==="closed"||ACX.__dead)){try{ACX.close()}catch(e){}ACX=null}
+  if(!ACX){ACX=new C();try{const b=ACX.createBuffer(1,1,22050),src=ACX.createBufferSource();src.buffer=b;src.connect(ACX.destination);src.start(0)}catch(e){}}
+  if(ACX.state!=="running"){const a=ACX,p=a.resume();if(p&&p.then)p.then(()=>{},()=>{a.__dead=1});setTimeout(()=>{if(a.state!=="running")a.__dead=1},600)}
+}catch(e){}}
 // iOS suspends audio when the app goes to the background; any tap during a session brings it back
 ["touchend","click"].forEach(t=>document.addEventListener(t,()=>{if(activeWo()||TMR){unlockAudio();wakeSync(true)}},{capture:true,passive:true}));
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&ACX&&ACX.state!=="running")try{ACX.resume()}catch(e){}wakeSync()});
