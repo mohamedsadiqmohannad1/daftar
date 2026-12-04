@@ -2268,10 +2268,12 @@ const bqTok=()=>pcClean(bqCfg().tok);
 const bqBase=()=>{const u=pcClean(bqCfg().qurl)||"https://qstash.upstash.io";return u.replace(/\/+$/,"")};
 const bqOn=()=>!!(bqCfg().on&&bqKey()&&bqTok());
 const ntOn=bqOn;
-function bqPush(key,title,body){return {device_key:key,title:title,body:body,level:"timeSensitive",group:"daftar",sound:"alarm"}}
+// sound: a Bark sound name (listed in the Bark app, custom ones too); call: ring repeatedly for 30 s
+const bqSound=c=>String((c||bqCfg()).snd||"alarm").trim().replace(/\.caf$/i,"")||"alarm";
+function bqPush(key,title,body,c){c=c||bqCfg();const o={device_key:key,title:title,body:body,level:"timeSensitive",group:"daftar",sound:bqSound(c)};if(c.call)o.call="1";return o}
 // schedule through QStash; resolves to {ok,status,id,text}
-function bqSched(key,tok,base,title,body,delaySec){
-  return fetch(base+"/v2/publish/https://api.day.app/push",{method:"POST",headers:{"Authorization":"Bearer "+tok,"Content-Type":"application/json","Upstash-Delay":Math.max(1,Math.round(delaySec))+"s","Upstash-Retries":"0"},body:JSON.stringify(bqPush(key,title,body))})
+function bqSched(key,tok,base,title,body,delaySec,c){
+  return fetch(base+"/v2/publish/https://api.day.app/push",{method:"POST",headers:{"Authorization":"Bearer "+tok,"Content-Type":"application/json","Upstash-Delay":Math.max(1,Math.round(delaySec))+"s","Upstash-Retries":"0"},body:JSON.stringify(bqPush(key,title,body,c))})
     .then(r=>r.text().then(t=>{let id="";try{id=JSON.parse(t).messageId||""}catch(e){}return {ok:r.ok,status:r.status,id:id,text:t}}))}
 function bqDel(id,tok,base){if(!id)return;fetch(base+"/v2/messages/"+encodeURIComponent(id),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}}).catch(()=>{})}
 // pending notifications: {s: our id, a: due time, q: QStash message id}; kept across reloads
@@ -2427,17 +2429,24 @@ function markTraining(k){
 function tones(seq){ // seq: [[freq, startSec, durSec, gain]]
   try{if(!ACX)return;if(ACX.state!=="running")ACX.resume();
     seq.forEach(q=>{const o=ACX.createOscillator(),g=ACX.createGain(),t0=ACX.currentTime+q[1];o.type=q[4]||"sine";o.frequency.value=q[0];
-      g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(q[3]||.3,t0+.015);g.gain.exponentialRampToValueAtTime(.0001,t0+q[2]);
+      g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(q[3]||.3,t0+(q[5]||.015));g.gain.exponentialRampToValueAtTime(.0001,t0+q[2]);
       o.connect(g);g.connect(ACX.destination);o.start(t0);o.stop(t0+q[2]+.03)})}catch(e){}
 }
-// [freq Hz, start s, length s, gain, wave]
+// [freq Hz, start s, length s, gain, wave, attack s]
+// mallet note: fundamental + partials [ratio, rel gain, length s]; struck = 2 ms attack
+const mlt=(f,t,g,ps)=>ps.map(p=>[f*p[0],t,p[2],g*p[1],"sine",.002]);
+const MLT=[[1,1,.95],[2,.32,.5],[3,.12,.35],[4,.2,.22],[5.05,.27,.12],[7.13,.3,.08],[8.22,.12,.04],[10.4,.1,.035],[11.55,.14,.03],[13.85,.14,.025]];
+// metallic ding: measured partials [Hz, rel gain, length s]
+const DING=[[900,.12,.7],[1246,.08,2.2],[1870,.55,.85],[2173,.6,2.2],[2473,.38,2],[3308,.5,1.3],[3890,.32,.9],[4293,.32,2],[4635,.7,.65],[5093,.2,.65],[6520,.72,.75],[7393,.2,.65],[9113,.5,.7],[12018,.4,.6]];
+const ding=(t,g)=>DING.map(p=>[p[0],t,p[2],g*p[1],"sine",.002]);
 const SND={
+  strong:{n:"مثل Strong",set:mlt(370,0,.19,MLT).concat(mlt(493.9,.125,.3,MLT)),end:ding(0,.075).concat(ding(.2,.085)),tick:mlt(493.9,0,.18,MLT.slice(0,3))},
   duo:{n:"نغمتان صاعدتان",set:[[784,0,.12,.28],[1175,.09,.18,.28]],end:[[988,0,.22,.4],[1319,.24,.3,.4],[988,.7,.22,.4],[1319,.94,.34,.4]],tick:[[1175,0,.07,.22]]},
   beep:{n:"صفارة رقمية",set:[[1046,0,.08,.3,"square"]],end:[[1046,0,.14,.32,"square"],[1046,.22,.14,.32,"square"],[1046,.44,.14,.32,"square"],[1568,.7,.45,.32,"square"]],tick:[[1046,0,.06,.22,"square"]]},
   bell:{n:"جرس",set:[[1568,0,.35,.3],[3136,0,.2,.08]],end:[[1319,0,1.1,.42],[2637,0,.6,.12],[3951,0,.3,.05],[1319,.55,1.1,.42],[2637,.55,.6,.12]],tick:[[1568,0,.12,.2]]},
   soft:{n:"هادئ",set:[[660,0,.1,.22,"triangle"]],end:[[660,0,.2,.32,"triangle"],[880,.22,.2,.32,"triangle"],[1046,.44,.4,.32,"triangle"]],tick:[[880,0,.08,.18,"triangle"]]}
 };
-const sndKey=()=>SND[S.gym.snd]?S.gym.snd:"duo";
+const sndKey=()=>SND[S.gym.snd]?S.gym.snd:"strong";
 const sndSet=()=>tones(SND[sndKey()].set);
 const sndFinish=()=>tones([[523,0,.16,.3],[659,.13,.16,.3],[784,.26,.16,.3],[1047,.39,.35,.32]]);
 const exNote=eid=>(S.gym.xn&&S.gym.xn[eid])||"";
@@ -2796,11 +2805,11 @@ function openGymSet(){
     const tr=parseInt(fd.get("tr"),10);if(!Number.isFinite(tr)||tr<0||tr>3){const e=$("#gs-err");e.textContent="العدات الباقية المستهدفة من 0 إلى 3.";e.hidden=false;return}
     const txr=String(fd.get("tx")||""),tx=txr===""?0:parseInt(txr,10);if(!Number.isFinite(tx)||tx<0||tx>900){const e=$("#gs-err");e.textContent="مؤقت الانتقال من 0 إلى 900 ثانية، أو اتركه فارغاً.";e.hidden=false;return}
     S.gym.rest=r;S.gym.wk=wk;S.gym.tr=tr;if(tx>0)S.gym.tx=tx;else delete S.gym.tx;
-    const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="duo")S.gym.snd=sk;else delete S.gym.snd;
+    const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="strong")S.gym.snd=sk;else delete S.gym.snd;
     if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;
     {const bk=pcClean(fd.get("bqk")),bp=bqParse(fd.get("bqt"),fd.get("bqu")),bt=bp.tok,bu=bp.url,bon=!!fd.get("bq");
       if(bon&&(!/api\.day\.app\/[A-Za-z0-9]{8,64}/.test(bk)||!bt)){const e=$("#gs-err");e.textContent="لتفعيل Bark ضع رابط Bark ورمز QStash.";e.hidden=false;return}
-      if(bon||bk||bt){S.gym.bq={on:bon?1:0,bark:bk,tok:bt};if(bu)S.gym.bq.qurl=bu}}
+      if(bon||bk||bt){S.gym.bq={on:bon?1:0,bark:bk,tok:bt};if(bu)S.gym.bq.qurl=bu;const sn=String(fd.get("bqs")||"").trim();if(sn&&sn!=="alarm")S.gym.bq.snd=sn;if(fd.get("bqc"))S.gym.bq.call=1}}
     saveConfig();closeSheet();render();wakeSync();
   });
 }
@@ -2809,6 +2818,9 @@ function bqSetHTML(){const c=bqCfg();
     '<div class="fld"><label for="gs-bqk">رابط Bark (فيه مفتاحك)</label><input class="ltr" id="gs-bqk" name="bqk" value="'+esc(c.bark||"")+'" placeholder="https://api.day.app/…" autocomplete="off" spellcheck="false"></div>'+
     '<div class="fld"><label for="gs-bqt">QSTASH_TOKEN (أو الصق مربع .env كاملاً)</label><input class="ltr" id="gs-bqt" name="bqt" value="'+esc(c.tok||"")+'" autocomplete="off" spellcheck="false"></div>'+
     '<div class="fld"><label for="gs-bqu">QSTASH_URL (اتركه فارغاً إن لم يختلف)</label><input class="ltr" id="gs-bqu" name="bqu" value="'+esc(c.qurl||"")+'" placeholder="https://qstash.upstash.io" autocomplete="off" spellcheck="false"></div>'+
+    '<div class="fld"><label for="gs-bqs">صوت الإشعار (اسمه في تطبيق Bark)</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input class="ltr" id="gs-bqs" name="bqs" list="bq-snds" value="'+esc(c.snd||"alarm")+'" autocomplete="off" spellcheck="false" style="flex:1"><button class="btn sm" type="button" data-act="bqSnd">تجربة الصوت</button></div>'+
+      '<datalist id="bq-snds">'+["daftar-rest","alarm","anticipate","bell","birdsong","bloom","calypso","chime","choo","descent","electronic","fanfare","glass","gotosleep","healthnotification","horn","ladder","mailsent","minuet","multiwayinvitation","newmail","newsflash","noir","paymentsuccess","shake","sherwoodforest","spell","suspense","telegraph","tiptoes","typewriters","update"].map(n=>'<option value="'+n+'">').join("")+'</datalist></div>'+
+    '<label class="chk"><input type="checkbox" name="bqc"'+(c.call?" checked":"")+'><span>كرّر الصوت 30 ثانية (مثل المنبّه)</span></label>'+
     '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="bqDiag">تشخيص الاتصال</button><button class="btn sm" type="button" data-act="bqCases">اختبار كل الحالات</button></div><span class="lbl" id="gs-bqmsg" role="status" style="white-space:pre-line"></span>'+
     '<span class="lbl">«اختبار كل الحالات» يعمل بعد التفعيل والحفظ، ويمرّ على نفس الطريق الذي يستعمله التمرين.</span></div>'}
 // a new exercise goes before the cardio that ends a day; cardio itself goes last
@@ -4647,6 +4659,11 @@ document.addEventListener("click",e=>{
     case "setAdd":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex){ex.sets.push({w:"",r:"",done:false});saveWo(w.id);tplSync(w);render()}break}
     case "setDel":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex&&ex.sets.length>1){ex.sets.pop();saveWo(w.id);tplSync(w);closeSheet();render()}break}
     case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest);closeSheet();render();break}
+    case "bqSnd":{const m=$("#gs-bqmsg"),km=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(($("#gs-bqk")||{}).value)),bp=bqParse(($("#gs-bqt")||{}).value,($("#gs-bqu")||{}).value);
+      if(!km||!bp.tok){if(m)m.textContent="ضع رابط Bark ورمز QStash أولاً.";break}
+      const c={snd:($("#gs-bqs")||{}).value,call:!!($('#gs-form [name=bqc]')||{}).checked};
+      if(m)m.textContent="جارٍ الإرسال…";bqSched(km[1],bp.tok,(bp.url||"https://qstash.upstash.io").replace(/\/+$/,""),"دفتر التطور","تجربة الصوت: "+bqSound(c),5,c)
+        .then(r=>{if(m)m.textContent=r.ok?"يصلك بعد 5 ثوانٍ بصوت «"+bqSound(c)+"». إن سمعت الصوت الافتراضي فالاسم غير موجود في Bark.":"رفض الخادم ("+r.status+")."}).catch(()=>{if(m)m.textContent="تعذّر الاتصال."});break}
     case "bqCases":{const m=$("#gs-bqmsg");if(!bqOn()){if(m)m.textContent="فعّل Bark واحفظ الإعدادات أولاً، ثم افتحها واضغط هذا الزر.";break}
       const now=Date.now(),C=[[20,"انتهت الراحة","انتهت الراحة، ابدأ الجولة.","الراحة بعد جولة أو مؤقت علامة المؤقت"],[30,"ابدأ: Lateral Raise","انتهى وقت الانتقال، ابدأ التمرين التالي.","الانتقال بين تمرينين"],[40,"استراحة 0:30","انتهت الدورة 1.","نهاية دورة كارديو"],[50,"الدورة 2 من 10","انتهت الاستراحة، ابدأ.","نهاية استراحة كارديو"],[60,"انتهى الكارديو","10 دورات كاملة. ارجع للبرنامج واحفظ.","آخر دورة"]];
       ntCancel("x");C.forEach((c,i)=>ntAt("x"+now+"_"+i,now+c[0]*1000,c[1],c[2]));
