@@ -2295,6 +2295,8 @@ function ntCancel(pre){
     if(x.q)bqDel(x.q,tok,base);else if(NT_PEND[x.s])NT_PEND[x.s].then(id=>bqDel(id,tok,base))});
   NTQ=keep;ntSave();
 }
+// a Bark push is already on its way for this event -> the app stays quiet so it does not ring twice
+const ntCovers=sid=>{const x=NTQ.find(q=>q.s===sid);return !!(x&&(x.q||NT_PEND[sid]))};
 function ntRest(){ntCancel("r");if(!TMR||!ntOn())return;
   ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة.")}
 // cardio: every work/rest boundary from `from` (phase index) on; open-ended blocks are scheduled in chunks
@@ -2324,7 +2326,7 @@ function tickRest(){
   const el=$("#rest");if(!el)return;
   if(!TMR){el.hidden=true;document.body.classList.remove("resting","rest-tx");return}
   const left=(TMR.end-Date.now())/1000;
-  if(left<=0&&!TMR.done){TMR.done=true;saveTmr();beep()}
+  if(left<=0&&!TMR.done){TMR.done=true;saveTmr();if(!ntCovers("r"+Math.round(TMR.end)))beep()}
   else if(left>0&&left<=3.05&&S.gym.cd!==false&&TMR.total>6000){const c=Math.ceil(left);if(TMR.ct!==c){TMR.ct=c;if(c<=3)tones(SND[sndKey()].tick)}}
   if(left<=-8){stopRest();return}
   el.hidden=false;document.body.classList.add("resting");if(el.offsetHeight)document.documentElement.style.setProperty("--resth",el.offsetHeight+"px");
@@ -2392,7 +2394,7 @@ setInterval(()=>{const w=activeWo();if(!w)return;let cd=0;w.ex.forEach(x=>x.sets
     if(x.end){cdStop(w,ei,true);return}
     if(NTC&&NTC.run===st.run&&!cdCfg(e).n&&NTC.upto-x.ph<12){const up=ntCardio(e,st,NTC.upto);if(up>NTC.upto){NTC.upto=up;ntcSave()}}
     if(!CDP||CDP.id!==w.id+ei){CDP={id:w.id+ei,ph:x.ph,t:0}}
-    else if(CDP.ph!==x.ph){CDP.ph=x.ph;CDP.t=0;if(x.work)sndSet();else tones(SND[sndKey()].end)}
+    else if(CDP.ph!==x.ph){CDP.ph=x.ph;CDP.t=0;if(!ntCovers("c"+st.run+"_"+(x.ph-(cdCfg(e).r?1:2)))){if(x.work)sndSet();else tones(SND[sndKey()].end)}}
     if(x.plen>6&&x.left<=3.05){const c2=Math.ceil(x.left);if(CDP.t!==c2){CDP.t=c2;tones(SND[sndKey()].tick)}}
     const el=document.querySelector('[data-cx="'+ei+'"]');if(el)el.innerHTML=cdLiveHTML(e,st);
     const bt=document.querySelector('[data-act="cdStop"][data-e="'+ei+'"]');if(bt&&bt.textContent!=="إيقاف وحفظ")bt.textContent="إيقاف وحفظ"})},250);
@@ -2684,8 +2686,9 @@ function cdHTML(w,e,ei,prev){
 function cdStop(w,ei,auto){
   const e=w.ex[ei],st=e&&e.sets[0];if(!st||!st.run)return;const x=cdState(st,cdCfg(e));
   if(!x||x.cd){delete st.run;CD_N=0;ntCardioStop();saveWo(w.id);render();return}
+  const quiet=auto&&ntCovers("c"+st.run+"_"+(2*(x.done-1)));
   st.r=String(x.done);st.ws=Math.round(x.ws);st.rs=Math.round(x.rs);st.pw=Math.round(x.pw||0);st.w="0";st.done=true;st.t=Date.now();delete st.run;CDP=null;if(!auto)ntCardioStop();else{NTC=null;ntcSave()}
-  sndFinish();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(err){}saveWo(w.id);render();
+  if(!quiet)sndFinish();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(err){}saveWo(w.id);render();
 }
 let CDP=null; // last cardio phase heard, for its sounds
 function woFinHTML(w){const n=woSets(w),left=w.ex.reduce((a,x)=>a+x.sets.filter(q=>!q.done).length,0),run=w.ex.some(x=>x.sets.some(q=>q.run));
