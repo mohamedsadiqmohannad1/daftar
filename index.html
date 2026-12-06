@@ -2400,6 +2400,14 @@ function ntReconcile(){
   if(hit){NTQ=keep;ntSave();ntlSave()}
 }
 // a Bark push is already on its way for this event -> the app stays quiet so it does not ring twice
+// with the app on screen and its sound working, a notification due within 2.5 s is cancelled and the app rings on time
+// itself (the phone notification arrives later than the timer); with the screen locked or the app left, the notification stays
+function ntHandoff(){
+  if(document.visibilityState!=="visible"||navigator.onLine===false||!NTQ.length||!ACX||ACX.state!=="running")return;
+  const now=Date.now(),go=NTQ.filter(x=>x.s[0]!=="x"&&!x.dead&&x.a-now>300&&x.a-now<=2500);if(!go.length)return;
+  NTQ=NTQ.filter(x=>go.indexOf(x)<0);ntSave();
+  go.forEach(x=>{ntKillOne(x);NTL.forEach(l=>{if(l.s===x.s)l.ho=1})});ntlSave();
+}
 const ntCovers=sid=>{const x=NTQ.find(q=>q.s===sid);return !!(x&&(x.q||NT_PEND[sid]))};
 function ntRest(){ntCancel("r");if(!TMR||!ntOn())return;
   ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة.")}
@@ -2510,7 +2518,7 @@ function woRestore(w){const g=findG(w.gid);if(!g)return;const blank=()=>({w:"",r
   const ix=id=>{const i=g.ex.findIndex(t=>t.id===id);return i<0?1e9:i};w.ex=w.ex.map((x,i)=>[x,i]).sort((a,b)=>(ix(a[0].eid)-ix(b[0].eid))||(a[1]-b[1])).map(a=>a[0])}
 function nextEx(w,ei){const n=w.ex.length;for(let k=1;k<n;k++){const x=w.ex[(ei+k)%n];if(x.sets.some(q=>!q.done))return x}return null}
 const saveWo=id=>queueWrite("workouts/"+id,S.wos[id]||null);
-setInterval(()=>{tickRest();const x=$("#wk-el"),w=activeWo();if(x&&w)x.textContent=fmtDur((Date.now()-new Date(w.start))/1000);wakeSync()},500);
+setInterval(()=>{ntHandoff();tickRest();const x=$("#wk-el"),w=activeWo();if(x&&w)x.textContent=fmtDur((Date.now()-new Date(w.start))/1000);wakeSync()},500);
 const woSets=w=>(w.ex||[]).reduce((a,x)=>a+x.sets.filter(s=>s.done).length,0);
 const woVol=w=>(w.ex||[]).reduce((a,x)=>a+x.sets.reduce((b,s)=>b+(s.done?wrv(x,s):0),0),0);
 const e1rm=(w,r)=>(+w||0)*(1+(+r||0)/30);
@@ -2947,6 +2955,7 @@ function ntLogRow(l,i,info){
   let st;
   if(!l.done)st='<span class="bad">لم يكتمل الإرسال'+(left?" · خرجت من البرنامج بعد "+L(((left-l.at)/1000).toFixed(1))+" ث من بدايته":"")+'</span>';
   else if(!l.ok)st='<span class="bad">لم يُجدول: <span class="ltr">'+esc((l.st?"HTTP "+l.st+" ":"")+(l.e||""))+'</span>'+(left?" · خرجت من البرنامج أثناءه":"")+'</span>';
+  else if(l.ho)st="رنّ داخل البرنامج لأن الشاشة كانت مفتوحة، وأُلغي إشعار الهاتف";
   else if(l.x&&l.x<l.a)st="أُلغي (أوقفت المؤقت أو غيّرته)";
   else if(l.a>Date.now())st="مجدول، لم يحن وقته";
   else st=info||'<span data-ntq="'+i+'">جارٍ السؤال من QStash…</span>';
