@@ -629,6 +629,7 @@ textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(
 .cd-box.run{border-color:var(--accent)}.cd-box.done{border-color:var(--good,var(--accent))}
 .cd-ph{font-size:14px;font-weight:700;color:var(--muted)}.cd-ph.w{color:var(--accent)}.cd-ph.r{color:var(--warm)}
 .cd-big{font-size:44px;font-weight:800;line-height:1.1;color:var(--ink)}
+.cd-nt{font-size:12px;color:var(--muted);margin-top:8px}.cd-nt.ok{color:var(--good)}.cd-nt.bad{color:var(--bad)}
 .cd-sub{font-size:12.5px;color:var(--muted)}.cd-prev{font-size:12.5px;color:var(--muted)}.cd-prev b{color:var(--ink)}
 .cd-bar{width:100%;height:8px;border-radius:99px;background:var(--line);overflow:hidden}.cd-bar i{display:block;height:100%;background:var(--accent);transition:width .25s linear}.cd-bar.r i{background:var(--warm)}
 .cd-set{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;align-items:end}.cd-set label span{min-height:2.6em;display:flex;align-items:flex-end;justify-content:center;line-height:1.3}.cd-set label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.cd-set input{width:100%;text-align:center}
@@ -2289,10 +2290,17 @@ let NTQ=[];try{NTQ=JSON.parse(localStorage.getItem("dt-ntq")||"[]").filter(x=>x&
 const ntSave=()=>{NTQ=NTQ.filter(x=>x.a>Date.now()-60000);try{localStorage.setItem("dt-ntq",JSON.stringify(NTQ))}catch(e){}};
 const NT_PEND={}; // our id -> promise of the QStash id, while the publish request is still in flight
 // schedule one notification for the moment `due` (ms); false when it is too close to bother
+// NTS: outcome of the cardio batch now being scheduled, shown on the cardio card so a failure is visible
+let NTS=null;
 function ntAt(sid,due,title,msg){
-  if(!bqOn())return false;const d=(due-Date.now())/1000;if(d<2)return false;
-  const q={s:sid,a:due,b:1},tok=bqTok(),base=bqBase();NTQ.push(q);ntSave();
-  NT_PEND[sid]=bqSched(bqKey(),tok,base,title,msg,d).then(r=>{if(r.id){q.q=r.id;ntSave()}return r.id||""}).catch(()=>"").finally(()=>{setTimeout(()=>delete NT_PEND[sid],0)});
+  if(!bqOn())return false;if((due-Date.now())/1000<2)return false;
+  const q={s:sid,a:due,b:1},tok=bqTok(),base=bqBase(),key=bqKey(),cd=sid[0]==="c"&&NTS;NTQ.push(q);ntSave();if(cd)NTS.n++;
+  // one retry for a dropped connection or a server hiccup; an auth or input error will not fix itself
+  const go=k=>{const d=(due-Date.now())/1000;if(d<2)return Promise.resolve({ok:false,status:0,id:"",text:"late"});
+    return bqSched(key,tok,base,title,msg,d).catch(()=>({ok:false,status:0,id:"",text:"no connection"})).then(r=>(!r.id&&k<1&&(r.status===0||r.status===429||r.status>=500)&&NTQ.indexOf(q)>=0)?new Promise(res=>setTimeout(()=>res(go(k+1)),1500)):r)};
+  NT_PEND[sid]=go(0).then(r=>{if(r.id){q.q=r.id;ntSave()}
+    if(cd&&NTS===cd){if(r.id)NTS.ok++;else{NTS.bad++;NTS.err=(r.status?"HTTP "+r.status+" ":"")+String(r.text||"").replace(/\s+/g," ").slice(0,90)}}
+    return r.id||""}).finally(()=>{setTimeout(()=>delete NT_PEND[sid],0)});
   return true;
 }
 // cancel the pending notifications whose id starts with `pre` (only ones still in the future)
@@ -2326,7 +2334,7 @@ function ntCardio(e,st,from){
 let NTC=null; // how far the running cardio block has been scheduled: {run, upto}
 try{NTC=JSON.parse(localStorage.getItem("dt-ntc")||"null")}catch(e){}
 const ntcSave=()=>{try{localStorage.setItem("dt-ntc",JSON.stringify(NTC))}catch(e){}};
-function ntCardioStart(e,st){ntCancel("c");NTC=null;const up=ntCardio(e,st,0);if(up){NTC={run:st.run,upto:up};ntcSave()}}
+function ntCardioStart(e,st){ntCancel("c");NTC=null;NTS=bqOn()?{run:st.run,n:0,ok:0,bad:0,err:""}:null;const up=ntCardio(e,st,0);if(up){NTC={run:st.run,upto:up};ntcSave()}}
 function ntCardioStop(){ntCancel("c");NTC=null;ntcSave()}
 function startRest(sec,nx){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);saveTmr();ntRest();tickRest()}
 function stopRest(){const had=!!TMR;TMR=null;saveTmr();if(had)ntCancel("r");tickRest()}
@@ -2673,8 +2681,19 @@ function woView(w){
   s+='<button class="sw-big blue" data-act="woAddEx">إضافة تمارين</button><button class="sw-big red" data-act="woCancel">إلغاء التمرين</button></div>';
   return s;
 }
+// one line under the cardio clock: did Bark get the round notifications
+function ntsLine(st){
+  if(!bqOn())return '<div class="cd-nt">إشعارات الكارديو خارج البرنامج غير مفعّلة (إعدادات الجم ← Bark)</div>';
+  const t=NTS;if(!t||t.run!==st.run)return "";
+  if(t.bad)return '<div class="cd-nt bad">تعذّرت جدولة '+L(t.bad)+' من '+L(t.n)+' إشعار: <span class="ltr">'+esc(t.err)+'</span></div>';
+  if(t.ok<t.n)return '<div class="cd-nt">جاري جدولة الإشعارات… '+L(t.ok)+' / '+L(t.n)+'</div>';
+  return '<div class="cd-nt ok">✓ '+L(t.ok)+' إشعار مجدول في Bark</div>';
+}
 function cdLiveHTML(e,st){
   const c=cdCfg(e),x=cdState(st,c);if(!x)return "";
+  return cdLiveCore(e,st,c,x)+ntsLine(st);
+}
+function cdLiveCore(e,st,c,x){
   if(x.cd)return '<div class="cd-ph">استعد</div><div class="cd-big num">'+x.cd+'</div><div class="cd-sub">'+(c.n?cdP(c.n)+" · ":"")+fmtS(c.w)+(c.r?" عمل / "+fmtS(c.r)+" استراحة":" لكل دورة")+'</div>';
   if(x.end)return '<div class="cd-ph">انتهت الدورات</div><div class="cd-big num">'+c.n+'</div>';
   const pct=x.plen>0?Math.max(0,Math.min(100,(1-x.left/x.plen)*100)):0;
