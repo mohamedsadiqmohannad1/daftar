@@ -1266,25 +1266,26 @@ function scoreOf(items,k){
   items.forEach(h=>{if(!activeOn(h,k))return;const p=hPts(h,k),e=earned(h,k);if(isSched(h,k))max+=p;else if(e>0)max+=e;got+=e});
   return {got:Math.round(got*10)/10,max:Math.round(max*10)/10};
 }
+const pzWeek=(h,ws)=>{if(!Array.isArray(h.pz))return false;const t=todayK();for(let i=0;i<7;i++){const k=addD(ws,i);if(k>t)break;if(!isPz(h,k))return false}return true};
 function weekCount(h,ws){let c=0;const t=todayK();for(let i=0;i<7;i++){const d=addD(ws,i);if(d>t)break;if(isDone(h,d))c++}return c}
 function curStreak(h){
   const t=todayK(),st=hStart(h);
   if(isWk(h)){let ws=weekStartK(t),n=0;if(weekCount(h,ws)<+h.wk)ws=addD(ws,-7);
-    for(let i=0;i<500&&addD(ws,6)>=st;i++,ws=addD(ws,-7)){if(weekCount(h,ws)>=+h.wk)n++;else break}return n}
+    for(let i=0;i<500&&addD(ws,6)>=st;i++,ws=addD(ws,-7)){if(pzWeek(h,ws))continue;if(weekCount(h,ws)>=+h.wk)n++;else break}return n}
   let k=t,n=0;if(isSched(h,k)&&!isDone(h,k))k=addD(k,-1);
   for(let i=0;i<2000&&k>=st;i++,k=addD(k,-1)){if(!isSched(h,k))continue;if(isDone(h,k))n++;else break}
   return n;
 }
 function bestStreak(h){
   const t=todayK();let run=0,best=0;
-  if(isWk(h)){for(let ws=weekStartK(hStart(h)),i=0;ws<=t&&i<600;ws=addD(ws,7),i++){const ok=weekCount(h,ws)>=+h.wk;if(ok){run++;best=Math.max(best,run)}else if(ws!==weekStartK(t))run=0}return best}
+  if(isWk(h)){for(let ws=weekStartK(hStart(h)),i=0;ws<=t&&i<600;ws=addD(ws,7),i++){if(pzWeek(h,ws))continue;const ok=weekCount(h,ws)>=+h.wk;if(ok){run++;best=Math.max(best,run)}else if(ws!==weekStartK(t))run=0}return best}
   let k=hStart(h);
   for(let i=0;i<3000&&k<=t;i++,k=addD(k,1)){if(!isSched(h,k))continue;if(isDone(h,k)){run++;best=Math.max(best,run)}else if(k!==t)run=0}
   return best;
 }
 function rateRange(h,a,b){ // share of what was asked that got done, a..b inclusive
   const t=todayK();if(a<hStart(h))a=hStart(h);if(b>t)b=t;if(a>b)return NaN;
-  if(isWk(h)){let need=0,got=0;for(let ws=weekStartK(a);ws<=b;ws=addD(ws,7)){const c=weekCount(h,ws);if(ws===weekStartK(t)&&c<+h.wk)continue;need+= +h.wk;got+=Math.min(c,+h.wk)}return need?got/need:NaN}
+  if(isWk(h)){let need=0,got=0;for(let ws=weekStartK(a);ws<=b;ws=addD(ws,7)){if(pzWeek(h,ws))continue;const c=weekCount(h,ws);if(ws===weekStartK(t)&&c<+h.wk)continue;need+= +h.wk;got+=Math.min(c,+h.wk)}return need?got/need:NaN}
   let s=0,d=0;
   for(let k=a;k<=b;k=addD(k,1)){if(!isSched(h,k))continue;const f=frac(h,k);if(k===t&&f<1)continue;s++;d+=f}
   return s?d/s:NaN;
@@ -1292,7 +1293,7 @@ function rateRange(h,a,b){ // share of what was asked that got done, a..b inclus
 const hRate=(h,n)=>rateRange(h,addD(todayK(),-(n-1)),todayK());
 function strength(h){ // habit strength 0-100: each repetition strengthens, each miss weakens, a long record cushions one miss
   const t=todayK(),st=hStart(h);let s=0;
-  if(isWk(h)){const m=Math.pow(.5,1/4),cw=weekStartK(t);for(let ws=weekStartK(st);ws<=cw;ws=addD(ws,7)){const c=weekCount(h,ws);if(ws===cw&&c<+h.wk)break;s=s*m+Math.min(1,c/+h.wk)*(1-m)}return Math.round(s*100)}
+  if(isWk(h)){const m=Math.pow(.5,1/4),cw=weekStartK(t);for(let ws=weekStartK(st);ws<=cw;ws=addD(ws,7)){if(pzWeek(h,ws))continue;const c=weekCount(h,ws);if(ws===cw&&c<+h.wk)break;s=s*m+Math.min(1,c/+h.wk)*(1-m)}return Math.round(s*100)}
   const m=Math.pow(.5,1/13);
   for(let k=st;k<=t;k=addD(k,1)){if(!isSched(h,k))continue;const f=frac(h,k);if(k===t&&f<1)continue;s=s*m+f*(1-m)}
   return Math.round(s*100);
@@ -2255,6 +2256,7 @@ function wakeSync(tap){
   else if(!want&&WL){const x=WL;WL=null;try{x.release()}catch(e){}}
 }
 function beep(){
+  if(!ACX)unlockAudio();
   if(ACX){tones(SND[sndKey()].end);try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}return}
   try{if(ACX){[0,.28,.56].forEach(t=>{const o=ACX.createOscillator(),g=ACX.createGain(),t0=ACX.currentTime+t;o.type="sine";o.frequency.value=880;g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.35,t0+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+.2);o.connect(g);g.connect(ACX.destination);o.start(t0);o.stop(t0+.22)})}}catch(e){}
   try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
@@ -2284,12 +2286,20 @@ function bqPush(key,title,body,c){c=c||bqCfg();const o={device_key:key,title:tit
 // schedule through QStash; resolves to {ok,status,id,text}
 // nb = {at: due ms, id: dedup id}: the due time is sent as an absolute moment, so the time the request spends
 // in flight no longer pushes the notification later, and a re-send of the same one returns the existing message
-function bqSched(key,tok,base,title,body,delaySec,c,nb){
-  const h={"Authorization":"Bearer "+tok,"Content-Type":"application/json","Upstash-Retries":"0"};
+function bqSched(key,tok,base,title,body,delaySec,c,nb,lbl){
+  const h={"Authorization":"Bearer "+tok,"Content-Type":"application/json","Upstash-Retries":"0"};if(lbl&&!NOLBL())h["Upstash-Label"]=lbl;
   if(nb){h["Upstash-Not-Before"]=String(Math.round(nb.at/1000));h["Upstash-Deduplication-Id"]=nb.id}else h["Upstash-Delay"]=Math.max(1,Math.round(delaySec))+"s";
   return fetch(base+"/v2/publish/https://api.day.app/push",{method:"POST",headers:h,body:JSON.stringify(bqPush(key,title,body,c))})
     .then(r=>r.text().then(t=>{let id="";try{id=JSON.parse(t).messageId||""}catch(e){}return {ok:r.ok,status:r.status,id:id,text:t}}))}
 // resolves true once QStash no longer holds the message (deleted now, or already gone/delivered: 404)
+// labels: every message carries its group (one rest, one cardio run, one test) and its own label, so a cancel reaches
+// messages whose id never came back to this device, and a cardio run stopped on another device
+let NOLBL_V=null;const NOLBL=()=>{if(NOLBL_V===null){try{NOLBL_V=localStorage.getItem("dt-bqnolbl")==="1"}catch(e){NOLBL_V=false}}return NOLBL_V};
+try{localStorage.removeItem("dt-bqnb");localStorage.removeItem("dt-bqnbok")}catch(e){}
+const lblSafe=x=>String(x).replace(/[^A-Za-z0-9_]/g,"_");
+const ntGrp=sid=>"dt_"+lblSafe(String(sid).split("_")[0]),ntMsgL=sid=>"dtm_"+lblSafe(sid);
+// resolves true once QStash accepted the cancel of every message with this label; never sent without a label (that would cancel everything)
+function bqDelLbl(lb,tok,base){if(!lb||!tok)return Promise.resolve(false);return fetch(base+"/v2/messages?label="+encodeURIComponent(lb),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}}).then(r=>r.ok).catch(()=>false)}
 function bqDel(id,tok,base){if(!id)return Promise.resolve(true);return fetch(base+"/v2/messages/"+encodeURIComponent(id),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}}).then(r=>r.ok||r.status===404).catch(()=>false)}
 // pending notifications: {s: our id, a: due time, q: QStash message id}; kept across reloads
 let NTQ=[];try{NTQ=JSON.parse(localStorage.getItem("dt-ntq")||"[]").filter(x=>x&&x.b)}catch(e){}
@@ -2301,7 +2311,6 @@ let NTS=null;
 // NTL: what happened to each notification, newest last (settings -> سجل الإشعارات); NTH: when the app was left
 let NTL=[],NTH=[];try{NTL=JSON.parse(localStorage.getItem("dt-ntl")||"[]");NTH=JSON.parse(localStorage.getItem("dt-nth")||"[]")}catch(e){}
 const ntlSave=()=>{NTL=NTL.slice(-40);NTH=NTH.slice(-30);try{localStorage.setItem("dt-ntl",JSON.stringify(NTL));localStorage.setItem("dt-nth",JSON.stringify(NTH))}catch(e){}};
-let BQ_NB=0,BQ_NBOK=0;try{BQ_NB=+localStorage.getItem("dt-bqnb")||0;BQ_NBOK=+localStorage.getItem("dt-bqnbok")||0}catch(e){} // times the absolute-time headers looked refused / once they are known to work
 function ntAt(sid,due,title,msg){
   if(!bqOn())return false;if((due-Date.now())/1000<2)return false;
   const q={s:sid,a:due,b:1,t:title,m:msg},cd=sid[0]==="c"&&NTS;NTQ.push(q);ntSave();if(cd)NTS.n++;ntPub(q,cd);return true;
@@ -2309,16 +2318,21 @@ function ntAt(sid,due,title,msg){
 // send one queued notification to QStash; retried on a dropped connection or a server hiccup (an auth or input error will not fix itself)
 function ntPub(q,cd){
   const sid=q.s,tok=bqTok(),base=bqBase(),key=bqKey(),lg={s:sid,t:q.t,a:q.a,at:Date.now(),v:document.visibilityState==="visible"?1:0};NTL.push(lg);ntlSave();
+  if(!q.p0){q.p0=Date.now();ntSave()}
+  const lbl=ntGrp(sid)+","+ntMsgL(sid);
   const go=k=>{const d=(q.a-Date.now())/1000;if(d<1)return Promise.resolve({ok:false,status:0,id:"",text:"late"});
-    // every attempt keeps the dedup id, so a send whose reply was lost cannot turn into a second copy;
-    // only a third attempt after two connection failures drops those headers (in case they are what is refused)
-    const nb=BQ_NBOK||(BQ_NB<2&&k<2)?{at:q.a,id:"dt-"+sid}:null;
-    return bqSched(key,tok,base,q.t,q.m,d,null,nb).catch(()=>({ok:false,status:0,id:"",text:"no connection"})).then(r=>{
-      if(r.id&&nb&&!BQ_NBOK){BQ_NBOK=1;try{localStorage.setItem("dt-bqnbok","1")}catch(e){}}
-      if(r.id&&!nb&&k===2&&lg.e0==="no connection"&&lg.e1==="no connection"){BQ_NB++;try{localStorage.setItem("dt-bqnb",String(BQ_NB))}catch(e){}}
+    // every attempt keeps the dedup id. QStash forgets it after 10 minutes, so a send older than 9 minutes may have left
+    // an unanswered message there: that one is cancelled by its own label first, then the message is sent again
+    const withL=!NOLBL(),pre=Date.now()-q.p0>540000&&withL?bqDelLbl(ntMsgL(sid),tok,base):Promise.resolve(true);
+    return pre.then(ok=>ok?bqSched(key,tok,base,q.t,q.m,d,null,{at:q.a,id:"dt-"+sid},lbl):{ok:false,status:0,id:"",text:"no connection"}).catch(()=>({ok:false,status:0,id:"",text:"no connection"})).then(r=>{
+      // QStash refused the label: labels are switched off on this device and the message is sent again without one
+      if(!r.id&&r.status===400&&/label/i.test(r.text||"")&&withL){NOLBL_V=true;try{localStorage.setItem("dt-bqnolbl","1")}catch(e){}return go(k)}
       if(!r.id&&k<2)lg["e"+k]=r.text;
       return (!r.id&&k<2&&(r.status===0||r.status===429||r.status>=500)&&NTQ.indexOf(q)>=0)?new Promise(res=>setTimeout(()=>res(go(k+1)),k?2500:900)):r})};
-  const pr=go(0).then(r=>{if(r.id){q.q=r.id;ntSave()}else if(r.status>=400&&r.status<500&&r.status!==429){q.dead=1;ntSave()}
+  const pr=go(0).then(r=>{
+    // cancelled while the request was in flight: the message it made is removed at once
+    if(r.id&&NTQ.indexOf(q)<0){bqDel(r.id,tok,base).then(ok=>{if(!ok&&!NOLBL())ntCancelLbl([ntMsgL(sid)],q.a)})}
+    else if(r.id){q.q=r.id;ntSave()}else if(r.status>=400&&r.status<500&&r.status!==429){q.dead=1;ntSave()}
     lg.done=Date.now();lg.ok=!!r.id;lg.q=r.id||"";lg.st=r.status||0;if(!r.id)lg.e=String(r.text||"").replace(/\s+/g," ").slice(0,90);ntlSave();
     if(cd&&NTS===cd){if(r.id)NTS.ok++;else{NTS.bad++;NTS.err=(r.status?"HTTP "+r.status+" ":"")+String(r.text||"").replace(/\s+/g," ").slice(0,90)}}
     return r.id||""}).finally(()=>{setTimeout(()=>{if(NT_PEND[sid]===pr)delete NT_PEND[sid]},0)});
@@ -2343,18 +2357,30 @@ function ntKill(x){
 }
 // a message whose id we never got: publishing it again under the same dedup id makes QStash return the existing one
 function ntFind(x){
-  if(!x.t||x.a<=Date.now()+1000||BQ_NB>=2)return Promise.resolve("");
+  if(!x.t||x.a<=Date.now()+1000)return Promise.resolve("");
   return bqSched(bqKey(),bqTok(),bqBase(),x.t,x.m,(x.a-Date.now())/1000,null,{at:x.a,id:"dt-"+x.s}).then(r=>r.id||"").catch(()=>"");
 }
+// label cancels: each is sent at once and once more at least 5 s later (a send still in flight can land after the first),
+// kept across reloads; nothing is sent while offline
+function ntCancelLbl(lbs,until){const now=Date.now();lbs.forEach(l=>{if(!l)return;let y=NTX.find(z=>z.l===l);if(!y){y={l:l,u:0,n:0,tt:0};NTX.push(y)}y.u=Math.max(y.u||0,until||now+3600e3);y.n=0});ntxSave();ntFlushX()}
 function ntFlushX(){
-  if(!NTX.length||!bqTok())return;const now=Date.now(),list=NTX;NTX=[];ntxSave();
-  list.forEach(y=>{if(y.a&&y.a<now-60000)return;ntKill(y)});
+  if(!NTX.length||!bqTok())return;const now=Date.now();
+  NTX=NTX.filter(y=>y&&!(y.l&&(y.n>=2||(y.u&&y.u<now-60000)))&&!(!y.l&&y.a&&y.a<now-60000));ntxSave();
+  if(navigator.onLine===false)return;
+  NTX.slice().forEach(y=>{
+    if(y.l){if(y.busy||now-(y.tt||0)<5000)return;y.busy=1;y.tt=now;bqDelLbl(y.l,bqTok(),bqBase()).then(ok=>{delete y.busy;if(ok)y.n=(y.n||0)+1;ntxSave()});return}
+    if(now-(y.tt||0)<5000)return;NTX=NTX.filter(z=>z!==y);ntxSave();ntKill(y)});
 }
-function ntCancel(pre){
-  const now=Date.now(),keep=[];
-  NTQ.forEach(x=>{if(x.s.indexOf(pre)!==0){keep.push(x);return}
-    if(x.a<=now+500)return;ntKill(x)});
-  NTQ=keep;ntSave();ntlSave();
+// one message: by its own label, or by its id when labels are not accepted
+function ntKillOne(x){if(NOLBL())ntKill(x);else{NTL.forEach(l=>{if(l.s===x.s&&!l.x)l.x=Date.now()});ntCancelLbl([ntMsgL(x.s)],x.a)}}
+function ntCancel(pre,extra){
+  const now=Date.now(),keep=[],gone=[];
+  NTQ.forEach(x=>{if(x.s.indexOf(pre)!==0)keep.push(x);else gone.push(x)});
+  NTQ=keep;ntSave();
+  if(NOLBL()){gone.forEach(x=>{if(x.a>now+500)ntKill(x)});ntlSave();return}
+  const g={};gone.forEach(x=>{NTL.forEach(l=>{if(l.s===x.s&&!l.x)l.x=now});if(x.a>now+500||NT_PEND[x.s]){const l=ntGrp(x.s);g[l]=Math.max(g[l]||0,x.a)}});
+  (extra||[]).forEach(l=>{if(!g[l])g[l]=now+3600e3});
+  ntlSave();if(Object.keys(g).length)Object.keys(g).forEach(l=>ntCancelLbl([l],g[l]));
 }
 // notifications still waiting at QStash must match what is really running: a cardio run that is no longer live,
 // or a rest that is not the current one, is cancelled. Only acted on after it has looked wrong for 8 s in a row,
@@ -2370,7 +2396,7 @@ function ntReconcile(){
     if(!odd){delete NT_ODD[x.s];keep.push(x);return}
     if(!NT_ODD[x.s])NT_ODD[x.s]=now;
     if(now-NT_ODD[x.s]<8000){keep.push(x);return}
-    delete NT_ODD[x.s];hit++;ntKill(x)});
+    delete NT_ODD[x.s];hit++;ntKillOne(x)});
   if(hit){NTQ=keep;ntSave();ntlSave()}
 }
 // a Bark push is already on its way for this event -> the app stays quiet so it does not ring twice
@@ -2397,7 +2423,8 @@ let NTC=null; // how far the running cardio block has been scheduled: {run, upto
 try{NTC=JSON.parse(localStorage.getItem("dt-ntc")||"null")}catch(e){}
 const ntcSave=()=>{try{localStorage.setItem("dt-ntc",JSON.stringify(NTC))}catch(e){}};
 function ntCardioStart(e,st){ntCancel("c");NTC=null;NTS=bqOn()?{run:st.run,n:0,ok:0,bad:0,err:""}:null;const up=ntCardio(e,st,0);if(up){NTC={run:st.run,upto:up};ntcSave()}}
-function ntCardioStop(){ntCancel("c");NTC=null;ntcSave()}
+function ntCardioStop(runs){ntCancel("c",NOLBL()?[]:(runs||[]).filter(Boolean).map(r=>ntGrp("c"+r)));NTC=null;ntcSave()}
+const woRuns=w=>{const o=[];((w&&w.ex)||[]).forEach(x=>(x.sets||[]).forEach(q=>{if(q.run)o.push(q.run)}));return o};
 function startRest(sec,nx){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);saveTmr();ntRest();tickRest()}
 function stopRest(){const had=!!TMR;TMR=null;saveTmr();if(had)ntCancel("r");tickRest()}
 function tickRest(){
@@ -2476,16 +2503,23 @@ setInterval(()=>{const w=activeWo();if(!w)return;let cd=0;w.ex.forEach(x=>x.sets
     if(x.plen>6&&x.left<=3.05){const c2=Math.ceil(x.left);if(CDP.t!==c2){CDP.t=c2;tones(SND[sndKey()].tick)}}
     const el=document.querySelector('[data-cx="'+ei+'"]');if(el)el.innerHTML=cdLiveHTML(e,st);
     const bt=document.querySelector('[data-act="cdStop"][data-e="'+ei+'"]');if(bt&&bt.textContent!=="إيقاف وحفظ")bt.textContent="إيقاف وحفظ"})},250);
+// reopening a finished session brings back the sets and exercises of its template that were dropped as not done
+function woRestore(w){const g=findG(w.gid);if(!g)return;const blank=()=>({w:"",r:"",done:false});
+  (g.ex||[]).forEach(t=>{const n=t.k==="cardio"?1:Math.max(1,+t.sets||3),e=w.ex.find(x=>x.eid===t.id);
+    if(e){while(e.sets.length<n)e.sets.push(blank())}else w.ex.push(Object.assign({eid:t.id,name:t.name,rest:+t.rest||null,k:t.k||"",sets:Array.from({length:n},blank)},cdCopy(t)))});
+  const ix=id=>{const i=g.ex.findIndex(t=>t.id===id);return i<0?1e9:i};w.ex=w.ex.map((x,i)=>[x,i]).sort((a,b)=>(ix(a[0].eid)-ix(b[0].eid))||(a[1]-b[1])).map(a=>a[0])}
 function nextEx(w,ei){const n=w.ex.length;for(let k=1;k<n;k++){const x=w.ex[(ei+k)%n];if(x.sets.some(q=>!q.done))return x}return null}
 const saveWo=id=>queueWrite("workouts/"+id,S.wos[id]||null);
 setInterval(()=>{tickRest();const x=$("#wk-el"),w=activeWo();if(x&&w)x.textContent=fmtDur((Date.now()-new Date(w.start))/1000);wakeSync()},500);
 const woSets=w=>(w.ex||[]).reduce((a,x)=>a+x.sets.filter(s=>s.done).length,0);
 const woVol=w=>(w.ex||[]).reduce((a,x)=>a+x.sets.reduce((b,s)=>b+(s.done?wrv(x,s):0),0),0);
 const e1rm=(w,r)=>(+w||0)*(1+(+r||0)/30);
-const doneWos=()=>Object.values(S.wos).filter(w=>w.end).sort((a,b)=>a.start<b.start?1:-1);
+// a resumed session keeps its original start (s0) for ordering, so sessions done in between stay after it
+const woT0=w=>w.s0||w.start;
+const doneWos=()=>Object.values(S.wos).filter(w=>w.end).sort((a,b)=>woT0(a)<woT0(b)?1:-1);
 function prevSets(eid,name,before){
   let best=null;
-  Object.values(S.wos).forEach(w=>{if(!w.end||(before&&w.start>=before))return;const e=(w.ex||[]).find(x=>x.eid===eid)||(w.ex||[]).find(x=>x.name===name);if(e&&(!best||w.start>best.w.start))best={w:w,e:e}});
+  Object.values(S.wos).forEach(w=>{if(!w.end||(before&&woT0(w)>=before))return;const e=(w.ex||[]).find(x=>x.eid===eid)||(w.ex||[]).find(x=>x.name===name);if(e&&(!best||woT0(w)>woT0(best.w)))best={w:w,e:e}});
   return best?best.e.sets:null;
 }
 function exHistory(eid,name){
@@ -2605,7 +2639,7 @@ const fresh=(s,i,d)=>e1x(s.w,eff(s)+i*d); // what set i says about strength befo
 function sessStrength(sets,d){const v=sets.map((s,i)=>+s.w>0&&+s.r>0?fresh(s,i,d):0).filter(x=>x>0);return v.length?avg(v):0}
 function suggestEx(w,e){
   if(S.gym.sug===false||exKind(e))return null;
-  const h=exHistory(e.eid,e.name).filter(x=>x.w.start<w.start);if(!h.length)return null;
+  const h=exHistory(e.eid,e.name).filter(x=>woT0(x.w)<woT0(w));if(!h.length)return null;
   const d=fatigue(e.eid,e.name),R=rng(e.eid),t=TR(),prevE=sessStrength(h[0].e.sets,d);if(!(prevE>0))return null;
   const doneE=sessStrength(e.sets.map(s=>s.done?s:{w:0,r:0}),d),E=doneE>0?doneE:prevE,last=h[0].e.sets;
   let up=false,down=false;
@@ -2720,7 +2754,7 @@ function woView(w){
     '<div class="sw-head"><div class="sw-tl"><h2>'+esc(w.gname)+'</h2><button class="sw-dots" data-act="woMenu" aria-label="خيارات الجلسة">'+IC_DOTS+'</button></div>'+
     '<input id="wn" class="keep sw-notes" maxlength="200" value="'+esc(w.note||"")+'" placeholder="ملاحظات" aria-label="ملاحظات الجلسة"></div>';
   w.ex.forEach((e,ei)=>{
-    const prev=prevSets(e.eid,e.name,w.start),nt=exNote(e.eid),showN=nt||NOTE_OPEN.has(e.eid),sg=suggestEx(w,e);
+    const prev=prevSets(e.eid,e.name,woT0(w)),nt=exNote(e.eid),showN=nt||NOTE_OPEN.has(e.eid),sg=suggestEx(w,e);
     if(isCd(e)){s+='<section class="sw-ex sw-cd"><div class="sw-exh"><button class="sw-exn" data-act="exHist" data-eid="'+e.eid+'" data-n="'+esc(e.name)+'">'+esc(e.name)+'</button><button class="sw-dots sm" data-act="exMenu" data-e="'+ei+'" aria-label="خيارات التمرين">'+IC_DOTS+'</button></div>'+
       (showN?'<label class="sw-note"><input id="xn-'+e.eid+'" class="keep" maxlength="160" value="'+esc(nt)+'" placeholder="ملاحظة ثابتة لهذا التمرين"><span class="sw-pin">'+IC_PIN+'</span></label>':"")+cdHTML(w,e,ei,prev)+'</section>';return}
     s+='<section class="sw-ex"><div class="sw-exh"><button class="sw-exn" data-act="exHist" data-eid="'+e.eid+'" data-n="'+esc(e.name)+'">'+esc(e.name)+'</button><button class="sw-dots sm" data-act="exMenu" data-e="'+ei+'" aria-label="خيارات التمرين">'+IC_DOTS+'</button></div>'+
@@ -2773,10 +2807,10 @@ function cdHTML(w,e,ei,prev){
     '<div class="cd-sub">'+esc(CARDIO_M[c.m][1])+' · '+(c.n?"يتوقف وحده بعد "+cdP(c.n):"يستمر حتى تضغط إيقاف")+'</div>'+pv+'</div><button class="btn pri cd-go" data-act="cdGo" data-e="'+ei+'">ابدأ الكارديو</button>';
 }
 function cdStop(w,ei,auto){
-  const e=w.ex[ei],st=e&&e.sets[0];if(!st||!st.run)return;const x=cdState(st,cdCfg(e));
-  if(!x||x.cd){delete st.run;CD_N=0;ntCardioStop();saveWo(w.id);render();return}
+  const e=w.ex[ei],st=e&&e.sets[0];if(!st||!st.run)return;const x=cdState(st,cdCfg(e)),run0=st.run;
+  if(!x||x.cd){delete st.run;CD_N=0;ntCardioStop([run0]);saveWo(w.id);render();return}
   const quiet=auto&&ntCovers("c"+st.run+"_"+(2*(x.done-1)));
-  st.r=String(x.done);st.ws=Math.round(x.ws);st.rs=Math.round(x.rs);st.pw=Math.round(x.pw||0);st.w="0";st.done=true;st.t=Date.now();delete st.run;CDP=null;if(!auto)ntCardioStop();else{NTC=null;ntcSave()}
+  st.r=String(x.done);st.ws=Math.round(x.ws);st.rs=Math.round(x.rs);st.pw=Math.round(x.pw||0);st.w="0";st.done=true;st.t=Date.now();delete st.run;CDP=null;if(!auto)ntCardioStop([run0]);else{NTC=null;ntcSave()}
   if(!quiet)sndFinish();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(err){}saveWo(w.id);render();
 }
 let CDP=null; // last cardio phase heard, for its sounds
@@ -2996,7 +3030,7 @@ function woEditSubmit(){
   for(const e of WE.ex)for(const st of e.sets){if(!(+st.r>0))return bad("كل جولة تحتاج عدد عدات أكبر من صفر، أو احذفها.");if(st.w===""||!(+st.w>=0))st.w="0"}
   const cur=S.wos[WE.id];if(!cur){closeSheet();render();return}
   const d0=parse(WE.date),old=new Date(cur.start);d0.setHours(old.getHours(),old.getMinutes(),old.getSeconds(),0);
-  cur.gname=WE.gname.trim();cur.date=WE.date;cur.start=d0.toISOString();cur.end=new Date(d0.getTime()+WE._min*60000).toISOString();
+  cur.gname=WE.gname.trim();cur.date=WE.date;cur.start=d0.toISOString();delete cur.s0;cur.end=new Date(d0.getTime()+WE._min*60000).toISOString();
   cur.ex=WE.ex.map(e=>Object.assign({},e,{sets:e.sets.map(st=>Object.assign({},st,{done:true}))})).filter(e=>e.sets.length);
   saveWo(cur.id);WE=null;closeSheet();render();
 }
@@ -4783,19 +4817,19 @@ document.addEventListener("click",e=>{
     case "exDel":{if(confirmArm[a+id]){const g=findG(b.dataset.g);if(g){g.ex=g.ex.filter(x=>x.id!==id);saveConfig()}closeSheet();render();delete confirmArm[a+id]}else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف التمرين"},4000)}break}
     case "gymSet":openGymSet();break;
     case "cdGo":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei];if(!e)break;if(!e.sets.length)e.sets.push({w:"",r:"",done:false});
-      w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));const st=e.sets[0];st.done=false;st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();ntCardioStart(e,st);CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();break}
+      const old=woRuns(w);w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));if(old.length)ntCardioStop(old);const st=e.sets[0];st.done=false;st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();ntCardioStart(e,st);CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();break}
     case "cdStop":{const w=activeWo();if(w)cdStop(w,+b.dataset.e,false);break}
     case "cdRedo":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(!st)break;if(confirmArm[a]){delete confirmArm[a];ntCardioStop();st.done=false;st.r="";["ws","rs","pw","t"].forEach(k=>delete st[k]);saveWo(w.id);render()}else{confirmArm[a]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a];if(b.isConnected)b.textContent="إلغاء النتيجة والإعادة"},4000)}break}
     case "setTime":{const w=activeWo();if(!w)break;const ei=+b.dataset.e,si=+b.dataset.s,ex=w.ex[ei],st=ex&&ex.sets[si];if(!st)break;
       if(!st.run&&!st.done&&w.ex.some(x=>isCd(x)&&x.sets.some(q=>q.run))){showBanner("أوقف الكارديو أولاً.");break}
       if(st.done){st.done=false;delete st.t}
       else if(st.run&&st.run>Date.now()){delete st.run;CD_N=0}
-      else if(st.run){const sec=Math.max(1,Math.round((Date.now()-st.run)/1000)-TM_CUT),wi=$("#ws-"+ei+"-"+si+"-w"),pl=lastSet(prevSets(ex.eid,ex.name,w.start),si);
+      else if(st.run){const sec=Math.max(1,Math.round((Date.now()-st.run)/1000)-TM_CUT),wi=$("#ws-"+ei+"-"+si+"-w"),pl=lastSet(prevSets(ex.eid,ex.name,woT0(w)),si);
         st.r=String(sec);st.w=wi&&wi.value!==""?String(Math.max(0,+wi.value||0)):pl&&+pl.w>0?String(pl.w):"0";delete st.run;st.done=true;st.t=Date.now();afterSet(w,ex,ei)}
       else{w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));st.run=Date.now()+TM_CD*1000;unlockAudio();stopRest();CD_N=TM_CD;tones(SND[sndKey()].tick)}
       saveWo(w.id);render();break}
     case "setDone":{const w=activeWo();if(!w)break;const ei=+b.dataset.e,si=+b.dataset.s,ex=w.ex[ei],st=ex&&ex.sets[si];if(!st)break;
-      if(!st.done){const prev=prevSets(ex.eid,ex.name,w.start),sg=suggestEx(w,ex),p=lastSet(prev,si)||(sg&&sg.sets[si]),wi=$("#ws-"+ei+"-"+si+"-w"),ri=$("#ws-"+ei+"-"+si+"-r");
+      if(!st.done){const prev=prevSets(ex.eid,ex.name,woT0(w)),sg=suggestEx(w,ex),p=lastSet(prev,si)||(sg&&sg.sets[si]),wi=$("#ws-"+ei+"-"+si+"-w"),ri=$("#ws-"+ei+"-"+si+"-r");
         if(wi&&wi.value!=="")st.w=wi.value;if(ri&&ri.value!=="")st.r=ri.value;
         if(st.w===""&&p)st.w=String(p.w);if(st.r===""&&p)st.r=String(p.r);
         if(st.r===""||!(+st.r>0)){if(ri){ri.classList.add("need");ri.focus()}clickForce=false;break}
@@ -4842,15 +4876,15 @@ document.addEventListener("click",e=>{
     case "sndTry":{unlockAudio();const sel=$("#gs-snd");const k=sel&&SND[sel.value]?sel.value:sndKey();tones(SND[k].end);break}
     case "woFinish":{const w=activeWo();if(w)openSheet(woFinHTML(w),null);break}
     case "woFinGo":{const w=activeWo();if(!w){closeSheet();break}const n=woSets(w);closeSheet();
-      ntCardioStop();if(!n){delete S.wos[w.id];saveWo(w.id);stopRest();render();break}
+      ntCardioStop(woRuns(w));if(!n){delete S.wos[w.id];saveWo(w.id);stopRest();render();break}
       w.ex=w.ex.map(x=>Object.assign({},x,{sets:x.sets.filter(q=>q.done)})).filter(x=>x.sets.length);w.end=new Date().toISOString();saveWo(w.id);stopRest();unlockAudio();sndFinish();markTraining(w.date);S.gsel=w.id;render();window.scrollTo(0,0);break}
-    case "woCancel":{const w=activeWo();if(!w)break;if(confirmArm.woC){delete confirmArm.woC;ntCardioStop();delete S.wos[w.id];saveWo(w.id);stopRest();render()}else{confirmArm.woC=1;b.textContent="اضغط مرة أخرى لحذف الجلسة";setTimeout(()=>{delete confirmArm.woC;if(b.isConnected)b.textContent="إلغاء الجلسة"},4000)}break}
+    case "woCancel":{const w=activeWo();if(!w)break;if(confirmArm.woC){delete confirmArm.woC;ntCardioStop(woRuns(w));delete S.wos[w.id];saveWo(w.id);stopRest();render()}else{confirmArm.woC=1;b.textContent="اضغط مرة أخرى لحذف الجلسة";setTimeout(()=>{delete confirmArm.woC;if(b.isConnected)b.textContent="إلغاء الجلسة"},4000)}break}
     case "woAddEx":openAddEx();break;
     case "woView":{const w=S.wos[id];if(w)openSheet(woDetailHTML(w),null);break}
     // reopen a finished session as the live one; its clock carries on from where it stopped (the time it sat finished is not counted)
     case "woResume":{const w=S.wos[id];if(!w||!w.end)break;const cur=activeWo();
       if(cur&&cur.id!==w.id){b.textContent="أنهِ الجلسة الجارية أولاً";setTimeout(()=>{if(b.isConnected)b.textContent="إكمال التمرين"},3000);break}
-      const gap=Math.max(0,Date.now()-new Date(w.end).getTime());w.start=new Date(new Date(w.start).getTime()+gap).toISOString();w.end=null;
+      const gap=Math.max(0,Date.now()-new Date(w.end).getTime());if(!w.s0)w.s0=w.start;w.start=new Date(new Date(w.start).getTime()+gap).toISOString();w.end=null;woRestore(w);
       if(S.gsel===w.id)S.gsel=null;closeSheet();saveWo(w.id);unlockAudio();render();window.scrollTo(0,0);break}
     case "woEdit":{const w=S.wos[id];if(w&&w.end)openWoEdit(w);break}
     case "weSetDel":if(WE){weSync();const e2=WE.ex[+b.dataset.e];if(e2){e2.sets.splice(+b.dataset.s,1);if(!e2.sets.length)WE.ex.splice(+b.dataset.e,1)}card.innerHTML=woEditHTML()}break;
