@@ -423,6 +423,10 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .nchip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--muted)}
 .nchip .num{font-size:11px;opacity:.75}
 .nchip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.nchip.bust.on{background:var(--bad);border-color:var(--bad);color:#fff}
+.bustb{border:1.5px solid var(--bad);display:flex;flex-direction:column;gap:6px}
+.bustb h2{color:var(--bad);margin:0;font-size:17px}
+.bustb .kv b{color:var(--bad)}
 .nchip.add{border-style:dashed;color:var(--accent)}
 .nsel{width:auto;flex:1;min-width:0;padding:6px 10px}
 .iconbtn.arm{color:var(--bad);border-color:var(--bad)}
@@ -2104,6 +2108,14 @@ function vMem(){
 /* ---------- weight ---------- */
 S.wt={range:defRange(),sel:todayK(),msg:""};
 const wKeys=()=>Object.keys(S.days).filter(k=>k<=todayK()&&Number.isFinite(S.days[k].w)).sort();
+// a day marked «يوم تخريب» left the plan with intake unknown: its food stays out of every intake average and of the burn
+// calibration, and weigh-ins on the BUST_DAYS days after it (water and food still in the body) stay out of averages, trends
+// and calibration; they are still shown and kept
+const BUST_DAYS=3;
+const isBust=k=>{const d=S.nutri[k];return !!(d&&d.st==="bust")};
+const nOut=d=>!!d&&(d.st==="part"||d.st==="bust");
+const wSpike=k=>{for(let i=1;i<=BUST_DAYS;i++){const b=addD(k,-i);if(isBust(b))return b}return null};
+const wKeysT=()=>wKeys().filter(k=>!wSpike(k));
 function avgAround(keys,endK,days){const a=keys.filter(k=>k<=endK&&diffD(k,endK)<days).map(k=>S.days[k].w);return avg(a)}
 function drawWeightChart(){
   const box=$("#wt-chart");if(!box)return;
@@ -2122,7 +2134,7 @@ function drawWeightChart(){
 function vWeight(){
   const t=todayK(),keys=wKeys(),sel=S.wt.sel,dsel=S.days[sel]||{};
   const last=keys.length?keys[keys.length-1]:null;
-  const a7=avgAround(keys,t,7),a7p=avgAround(keys,addD(t,-7),7);
+  const kT=wKeysT(),a7=avgAround(kT,t,7),a7p=avgAround(kT,addD(t,-7),7);
   const first=keys.length?S.days[keys[0]].w:NaN;
   let mnK=null;keys.forEach(k=>{if(!mnK||S.days[k].w<S.days[mnK].w)mnK=k});
   let s='<section class="sec-h"><h2 style="font-family:var(--f-display);font-weight:500;font-size:22px">الوزن</h2></section>';
@@ -2130,6 +2142,7 @@ function vWeight(){
     '<div class="fld"><label for="wf-v">الوزن على الميزان (كغم)</label><input id="wf-v" class="keep ltr numin" type="number" inputmode="decimal" min="20" max="400" step="any" placeholder="مثال: 84.6" value="'+(Number.isFinite(dsel.w)?dsel.w:"")+'"></div>'+
     '<button class="btn pri" type="submit" id="wf-btn" data-saved="'+(Number.isFinite(dsel.w)?dsel.w:"")+'"'+(Number.isFinite(dsel.w)?" disabled":"")+'>'+(Number.isFinite(dsel.w)?"محفوظ ✓":"حفظ القراءة")+'</button>'+
     (Number.isFinite(dsel.w)?'<button class="btn sm danger" type="button" data-act="wdel" data-k="'+sel+'">حذف قراءة هذا اليوم</button>':"")+
+    (Number.isFinite(dsel.w)&&wSpike(sel)?'<p class="lbl" style="margin:0;color:var(--bad)">قراءة بعد يوم تخريب ('+esc(fShort(wSpike(sel)))+'): غالباً أعلى من وزنك الحقيقي، فلا تدخل في المتوسط والاتجاه ومعايرة الحرق.</p>':"")+
     '<p class="err" id="wf-err"'+(S.wt.msg?"":" hidden")+'>'+esc(S.wt.msg)+'</p></form>'+weightGoalHTML();
   const tile=(lbl,val,sub)=>'<div class="panel tile"><span class="lbl">'+lbl+'</span><b>'+val+'</b>'+(sub?'<span class="delta muted">'+sub+'</span>':"")+'</div>';
   const kg=v=>Number.isFinite(v)?L(num(v,2))+' <span class="u">كغم</span>':"–";
@@ -2183,13 +2196,13 @@ function yearHTML(){
 
 /* ---------- weight goal ---------- */
 function weightTrend(){ // kg per day from readings of the last 28 days
-  const keys=wKeys();if(keys.length<4)return null;const last=keys[keys.length-1];
+  const keys=wKeysT();if(keys.length<4)return null;const last=keys[keys.length-1];
   const win=keys.filter(k=>diffD(k,last)<=28);if(win.length<4||diffD(win[0],last)<10)return null;
   const xs=win.map(k=>diffD(win[0],k)),ys=win.map(k=>S.days[k].w),mx=avg(xs),my=avg(ys);let nu=0,de=0;
   xs.forEach((x,i)=>{nu+=(x-mx)*(ys[i]-my);de+=(x-mx)*(x-mx)});return de>0?nu/de:null;
 }
 function weightGoalHTML(){
-  const wg=+S.wgoal,has=Number.isFinite(wg)&&wg>0,t=todayK(),keys=wKeys(),a7=avgAround(keys,t,7),cur=Number.isFinite(a7)?a7:(keys.length?S.days[keys[keys.length-1]].w:NaN);
+  const wg=+S.wgoal,has=Number.isFinite(wg)&&wg>0,t=todayK(),keys=wKeysT(),a7=avgAround(keys,t,7),cur=Number.isFinite(a7)?a7:(keys.length?S.days[keys[keys.length-1]].w:NaN);
   let msg="";
   if(has&&Number.isFinite(cur)){
     const rem=wg-cur,sl=weightTrend();
@@ -3217,7 +3230,7 @@ function fsSearch(q){
 let EN_C={};const enReset=()=>{EN_C={}};
 function nProf(){const p=S.nut&&S.nut.prof;return p&&+p.h>=120&&+p.by>1900&&(p.sex==="m"||p.sex==="f")?p:null}
 function wOn(k){
-  const keys=EN_C.wk||(EN_C.wk=wKeys());
+  const keys=EN_C.wk||(EN_C.wk=wKeysT());
   const a=avgAround(keys,k,7);if(Number.isFinite(a))return a;
   let b=null;for(const x of keys){if(x<=k)b=x;else break}if(b)return S.days[b].w;
   return keys.length?S.days[keys[0]].w:NaN;
@@ -3291,7 +3304,7 @@ function energyOn(k){
   const total=b.v+neat+stepsK+ex;
   return EN_C[k]={W:W,b:b,neat:neat,km:km,est:est,steps:es.v,stepsDef:es.def,stepsK:stepsK,gym:gym,act:act,ex:ex,tef:0,total:total};
 }
-function intakeOk(k,F){const d=S.nutri[k];if(!d||d.st==="part")return null;const kc=vSum(d.it)[0];if(!(kc>0))return null;if(d.st!=="done"&&F&&kc<0.5*F)return null;return kc}
+function intakeOk(k,F){const d=S.nutri[k];if(!d||nOut(d))return null;const kc=vSum(d.it)[0];if(!(kc>0))return null;if(d.st!=="done"&&F&&kc<0.5*F)return null;return kc}
 const CAL_FROM="2026-11-24";
 function adaptive(){
   if(EN_C._ad)return EN_C._ad;
@@ -3299,8 +3312,8 @@ function adaptive(){
   // every logged day except those marked «يوم ناقص», from CAL_FROM on: before it, days with food left out unlogged
   // made the burn look about 550 kcal lower than it was. From then on, a day off plan gets a rough quick-add estimate
   for(let k=st<CAL_FROM?CAL_FROM:st;k<=end;k=addD(k,1)){const e=energyOn(k);if(!e)continue;const kc=intakeOk(k,e.total);if(kc!==null)days.push({k:k,kc:kc,F:e.total})}
-  const wk=wKeys().filter(k=>k>=st&&k<=end),span=wk.length?diffD(wk[0],wk[wk.length-1]):0;
-  const out={ok:false,nI:days.length,nW:wk.length,span:span,st:st,end:end};
+  const wk=wKeysT().filter(k=>k>=st&&k<=end),span=wk.length?diffD(wk[0],wk[wk.length-1]):0;
+  const out={ok:false,nI:days.length,nW:wk.length,span:span,st:st,end:end,nB:Object.keys(S.nutri).filter(k=>k>=st&&k<=end&&isBust(k)).length};
   if(days.length>=10&&wk.length>=6&&span>=14){
     const rg=regress(wk.map(k=>[diffD(st,k),S.days[k].w]));
     if(rg){const avgI=avg(days.map(x=>x.kc)),Fm=avg(days.map(x=>x.F)),obs=avgI-rg.b*KCAL_PER_KG,ratio=obs/Fm,cl=Math.max(0.75,Math.min(1.25,ratio)),conf=Math.min(1,days.length/21)*Math.min(1,wk.length/12);
@@ -3361,6 +3374,18 @@ function macBox(lbl,got,tg,cls){
   const p=tg>0?Math.min(1,got/tg):0;
   return '<div style="--mc:var('+cls+')"><span class="lbl">'+lbl+'</span><b>'+L(num(got,0)+(tg>0?" / "+num(tg,0):""))+' <span class="u lbl">غ</span></b><span class="bar"><i style="width:'+Math.round(p*100)+'%"></i></span></div>';
 }
+// always at the top of the nutrition page once any «يوم تخريب» exists: days since the last one, how many lately, longest
+// run without one, and which weigh-ins are being left out
+function bustHTML(k){
+  const t=todayK(),ks=Object.keys(S.nutri).filter(x=>x<=t&&isBust(x)).sort();if(!ks.length)return "";
+  const last=ks[ks.length-1],ago=diffD(last,t),n30=ks.filter(x=>diffD(x,t)<30).length;
+  let best=ago;for(let i=1;i<ks.length;i++)best=Math.max(best,diffD(ks[i-1],ks[i])-1);
+  const spEnd=addD(last,BUST_DAYS),inSp=t<=spEnd&&ago>=0;
+  const head=isBust(k)&&k!==t?"هذا اليوم يوم تخريب":ago===0?"اليوم يوم تخريب":"مرّ "+daysAr(ago)+" بلا تخريب";
+  return '<section class="panel bustb" aria-label="أيام التخريب"><h2>'+head+'</h2>'+
+    '<div class="kv"><div><b>'+L(ago)+'</b><span>يوماً منذ آخر تخريب</span></div><div><b>'+L(n30)+'</b><span>في آخر 30 يوماً</span></div><div><b>'+L(best)+'</b><span>أطول فترة بلا تخريب</span></div></div>'+
+    '<p class="lbl" style="margin:0">آخر يوم تخريب: '+esc(fShort(last))+'.'+(inSp?' أوزان الأيام حتى '+esc(fShort(spEnd))+' غالباً أعلى من وزنك الحقيقي (ماء وأكل في الجسم)، فلا تدخل في المتوسط والاتجاه ومعايرة الحرق.':'')+'</p></section>';
+}
 function vNut(){
   if(S.nu.view==="set")return vNutSet();
   if(S.nu.view==="an")return vNutAn();
@@ -3368,6 +3393,7 @@ function vNut(){
   let s='<section class="sec-h"><h2 class="dsp">التغذية</h2><div class="row"><button class="btn sm" data-act="nView" data-v="an">التحليل</button><button class="btn sm" data-act="nView" data-v="set">الأهداف والإعدادات</button></div></section>';
   s+='<section class="datebar"><button class="iconbtn" data-act="nDay" data-n="-1" aria-label="اليوم السابق">'+ICON.prev+'</button><div class="d"><h1>'+esc(fLong(k))+'</h1><div class="lbl">'+(k===t?"اليوم":(diffD(k,t)===1?"أمس":"قبل "+daysAr(diffD(k,t))))+'</div>'+(k!==t?'<div class="dbtns"><button class="chip-link" data-act="nToday">العودة لليوم</button></div>':"")+'</div>'+
     '<button class="iconbtn" data-act="nDay" data-n="1" aria-label="اليوم التالي"'+(k>=t?" disabled":"")+'>'+ICON.next+'</button></section>';
+  s+=bustHTML(k);
   // summary
   let sum='<section class="panel nsum">';
   if(tg){const rem=tg.kcal-tot[0],p=tg.kcal>0?Math.min(1,tot[0]/tg.kcal):0;
@@ -3391,8 +3417,8 @@ function vNut(){
       (me.length?'<div class="hlist">'+nListHTML(me)+'</div>':'<button class="nadd" data-act="nAdd" data-m="'+m+'">إضافة طعام</button>')+
       '<div class="row" style="gap:16px"><button class="chip-link" data-act="nQuick" data-m="'+m+'">سعرات سريعة</button>'+(!me.length&&ym.length?'<button class="chip-link" data-act="nCopy" data-m="'+m+'">نسخ '+mn+' أمس ('+ym.length+')</button>':"")+(me.length>1?'<button class="chip-link" data-act="nSaveMeal" data-m="'+m+'">حفظ كوجبة جاهزة</button>':"")+'</div></section>'});
   // status
-  const stt='<section class="panel sec"><div class="sec-h"><h2>حالة تسجيل اليوم</h2></div><div class="row"><button class="nchip'+(d.st==="done"?" on":"")+'" data-act="nSt" data-v="done">اكتمل التسجيل</button><button class="nchip'+(d.st==="part"?" on":"")+'" data-act="nSt" data-v="part">يوم ناقص</button></div>'+
-    '<p class="lbl" style="margin:0">«اكتمل» ينجز مهمة تسجيل الأكل إن وجدت. اليوم الناقص لا يدخل في معايرة الحرق، وكذلك أي يوم سجلت فيه أقل من نصف حرقك المقدّر ما لم تعلّمه مكتملاً.</p></section>';
+  const stt='<section class="panel sec"><div class="sec-h"><h2>حالة تسجيل اليوم</h2></div><div class="row"><button class="nchip'+(d.st==="done"?" on":"")+'" data-act="nSt" data-v="done">اكتمل التسجيل</button><button class="nchip'+(d.st==="part"?" on":"")+'" data-act="nSt" data-v="part">يوم ناقص</button><button class="nchip bust'+(d.st==="bust"?" on":"")+'" data-act="nSt" data-v="bust">يوم تخريب</button></div>'+
+    '<p class="lbl" style="margin:0">«اكتمل» ينجز مهمة تسجيل الأكل إن وجدت. اليوم الناقص لا يدخل في معايرة الحرق، وكذلك أي يوم سجلت فيه أقل من نصف حرقك المقدّر ما لم تعلّمه مكتملاً. «يوم تخريب» لما تخرج عن خطتك ولا تعرف كم أكلت: لا يدخل أكله في أي متوسط ولا في المعايرة، وأوزان الأيام '+L(BUST_DAYS)+' التالية لا تدخل في المتوسط والاتجاه والمعايرة.</p></section>';
   const act=actHTML(k);
   return s+'<div class="tg"><div class="tg-main">'+sum+meals+'</div><div class="tg-side">'+act+stt+'</div></div>';
 }
@@ -3762,6 +3788,8 @@ function compHTML(){
 }
 function adaptHTML(A){
   let s='<section class="panel sec"><div class="sec-h"><h2>معايرة الحرق من بياناتك</h2></div>';
+  // the extra food of an off-plan day is not in the intake average, but the fat it adds still shows in later weigh-ins
+  if(A.nB)s+='<p class="lbl" style="margin:0 0 8px;color:var(--bad)">في الفترة '+L(A.nB)+(A.nB===1?' يوم تخريب':A.nB===2?' يوما تخريب':' أيام تخريب')+': أكله لا يدخل في المتوسط، لكن الزيادة الحقيقية منه تبقى في الوزن بعد زوال الماء، فقد يظهر الحرق المقاس أقل قليلاً من الحقيقي.</p>';
   if(!A.ok){s+='<p class="small" style="margin:0">تبدأ المعايرة حين يتوفر خلال آخر 28 يوماً: 10 أيام تسجيل أكل على الأقل من '+esc(fShort(CAL_FROM))+'، و6 قراءات وزن تمتد 14 يوماً. اليوم الذي أكلت فيه شيئاً لم تسجله، أضف له تقديراً بـ«إضافة سريعة»؛ واليوم المعلَّم «يوم ناقص» لا يدخل. عندك الآن '+A.nI+' '+(A.nI===1?"يوم":A.nI===2?"يومان":"أيام")+' و '+A.nW+' قراءة'+(A.nW?' تمتد '+A.span+' يوماً':"")+'.</p><p class="lbl" style="margin:0">إلى أن تكتمل، الحرق محسوب بالمعادلات فقط.</p></section>';return s}
   s+='<div class="kv"><div><b>'+L(kc0(A.avgI))+'</b><span>متوسط أكلك اليومي</span></div><div><b>'+L(signed(A.slope*7,2))+'</b><span>اتجاه الوزن (كغم أسبوعياً)</span></div><div><b>'+L(kc0(A.obs))+'</b><span>الحرق المقاس من بياناتك</span></div><div><b>'+L(kc0(A.Fm))+'</b><span>الحرق بالمعادلات للأيام نفسها</span></div><div><b>'+L("×"+num(A.f,3))+'</b><span>معامل المعايرة المطبق</span></div><div><b>'+L(Math.round(A.conf*100)+"%")+'</b><span>الثقة بالبيانات</span></div></div>'+
     '<p class="lbl" style="margin:0">الحرق المقاس = متوسط الأكل ناقص تغير الوزن × 7700 سعرة لكل كغم. اتجاه الوزن من خط مستقيم عبر كل قراءات الفترة، فلا يتأثر كثيراً بتذبذب الماء اليومي. المعامل يُطبق بقدر الثقة: '+A.nI+' يوماً من 21 و '+A.nW+' قراءة من 12 تعطي ثقة كاملة.'+(A.clamped?' النسبة المحسوبة ('+L(num(A.ratio,2))+') خارج المدى المعقول فقُصرت بين 0.75 و 1.25؛ راجع اكتمال تسجيلك.':"")+'</p></section>';
@@ -3774,7 +3802,7 @@ function vNutAn(){
   let s='<section class="sec-h"><h2 class="dsp">تحليل التغذية</h2><button class="btn sm" data-act="nView" data-v="">رجوع</button></section>';
   s+='<div class="rng" role="group" aria-label="الفترة" style="align-self:flex-start">'+[["28","4 أسابيع"],["90","3 أشهر"]].map(r=>'<button data-act="nAnR" data-r="'+r[0]+'" class="'+(S.nu.an===r[0]?"on":"")+'">'+r[1]+'</button>').join("")+'</div>';
   const inPts=[],tdPts=[],tgPts=[];let mx=0,mn=Infinity;
-  for(let i=0;i<n;i++){const k=addD(st,i),d=S.nutri[k],kc=d&&d.st!=="part"?vSum(d.it)[0]:0,e=energyOn(k);
+  for(let i=0;i<n;i++){const k=addD(st,i),d=S.nutri[k],kc=d&&!nOut(d)?vSum(d.it)[0]:0,e=energyOn(k);
     if(kc>0){inPts.push([i,kc]);mx=Math.max(mx,kc);mn=Math.min(mn,kc)}
     if(e){const v=e.total*f;tdPts.push([i,v]);mx=Math.max(mx,v);mn=Math.min(mn,v)}}
   const logged=inPts.length;
@@ -3783,14 +3811,14 @@ function vNutAn(){
       return lineChart({w:W,h:200,xMin:0,xMax:n-1,yMin:lo,yMax:hi,series:[{pts:tdPts,cls:"w",dots:false},{pts:inPts,cls:"a"}],gap:1.5,yTicks:niceTicks(lo,hi),xTicks:[[0,fNum(st)],[Math.round((n-1)/2),fNum(addD(st,Math.round((n-1)/2)))],[n-1,fNum(t)]],label:"الأكل مقابل الحرق"})})+
       '<div class="legend"><span><i style="background:var(--accent)"></i>سعرات أكلتها</span><span><i style="background:var(--warm)"></i>الحرق المقدّر'+(adaptive().ok?" بعد المعايرة":"")+'</span></div>':'<p class="muted small" style="margin:0">لا بيانات في هذه الفترة بعد.</p>')+'</section>';
   // averages
-  const ks=[];for(let i=0;i<n;i++){const k=addD(st,i),d=S.nutri[k];if(d&&d.st!=="part"&&vSum(d.it)[0]>0)ks.push(k)}
+  const ks=[];for(let i=0;i<n;i++){const k=addD(st,i),d=S.nutri[k];if(d&&!nOut(d)&&vSum(d.it)[0]>0)ks.push(k)}
   if(ks.length){const tt=ks.map(k=>vSum(S.nutri[k].it)),a=i=>avg(tt.map(x=>x[i]));const kcal=a(0);
     s+='<section class="panel sec"><div class="sec-h"><h2>متوسط الأيام المسجلة</h2></div><div class="kv"><div><b>'+L(kc0(kcal))+'</b><span>سعرة</span></div><div><b>'+L(num(a(1),0))+'</b><span>بروتين (غ)</span></div><div><b>'+L(num(a(2),0))+'</b><span>كربوهيدرات (غ)</span></div><div><b>'+L(num(a(3),0))+'</b><span>دهون (غ)</span></div><div><b>'+L(num(a(4),0))+'</b><span>ألياف (غ)</span></div></div>'+
       '<div class="mac">'+[["البروتين",a(1)*4,"--g3"],["الكربوهيدرات",a(2)*4,"--g2"],["الدهون",a(3)*9,"--g4"]].map(x=>{const pc=kcal>0?x[1]/kcal:0;return '<div style="--mc:var('+x[2]+')"><span class="lbl">'+x[0]+'</span><b>'+L(Math.round(pc*100)+"%")+'</b><span class="bar"><i style="width:'+Math.round(Math.min(1,pc)*100)+'%"></i></span></div>'}).join("")+'<div></div></div><span class="lbl">نسب السعرات من كل عنصر.</span></section>'}
   // weekly table
   const cw=weekStartK(t);let rows="";
-  for(let i=0;i<8;i++){const ws=addD(cw,-7*i),we=addD(ws,6),dk=[];for(let k=ws;k<=we&&k<=t;k=addD(k,1)){const d=S.nutri[k];if(d&&d.st!=="part"&&vSum(d.it)[0]>0)dk.push(k)}
-    const wv=wKeys().filter(k=>k>=ws&&k<=we).map(k=>S.days[k].w),td=[];for(let k=ws;k<=we&&k<=t;k=addD(k,1)){const x=tdeeOn(k);if(x)td.push(x)}
+  for(let i=0;i<8;i++){const ws=addD(cw,-7*i),we=addD(ws,6),dk=[];for(let k=ws;k<=we&&k<=t;k=addD(k,1)){const d=S.nutri[k];if(d&&!nOut(d)&&vSum(d.it)[0]>0)dk.push(k)}
+    const wv=wKeysT().filter(k=>k>=ws&&k<=we).map(k=>S.days[k].w),td=[];for(let k=ws;k<=we&&k<=t;k=addD(k,1)){const x=tdeeOn(k);if(x)td.push(x)}
     rows+='<tr><td>'+esc(fShort(ws))+'</td><td class="num">'+dk.length+'</td><td class="num">'+(dk.length?L(kc0(avg(dk.map(k=>vSum(S.nutri[k].it)[0])))):"–")+'</td><td class="num">'+(dk.length?L(num(avg(dk.map(k=>vSum(S.nutri[k].it)[1])),0)):"–")+'</td><td class="num">'+(td.length?L(kc0(avg(td))):"–")+'</td><td class="num">'+(wv.length?L(num(avg(wv),1)):"–")+'</td></tr>'}
   s+='<section class="panel sec"><div class="sec-h"><h2>الأسابيع</h2><span class="lbl">الأسبوع يبدأ بالسبت</span></div><div class="tscroll"><table class="tan"><thead><tr><th>الأسبوع</th><th>أيام مسجلة</th><th>متوسط السعرات</th><th>متوسط البروتين</th><th>الحرق المقدّر</th><th>متوسط الوزن</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   s+=adaptHTML(adaptive());
