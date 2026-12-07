@@ -2299,6 +2299,28 @@ try{localStorage.removeItem("dt-bqnb");localStorage.removeItem("dt-bqnbok")}catc
 const lblSafe=x=>String(x).replace(/[^A-Za-z0-9_]/g,"_");
 const ntGrp=sid=>"dt_"+lblSafe(String(sid).split("_")[0]),ntMsgL=sid=>"dtm_"+lblSafe(sid);
 // resolves true once QStash accepted the cancel of every message with this label; never sent without a label (that would cancel everything)
+// network check: the same requests the app makes, to each service separately, so a network with no internet at all
+// can be told apart from one that blocks some services; the last 30 checks are kept on this device
+const NET_T=[["الإنترنت (Apple)","https://captive.apple.com/hotspot-detect.html",1],["الإنترنت (Google)","https://www.gstatic.com/generate_204",1],
+  ["QStash (الجدولة)","QS",0],["Bark (الإشعار)","https://api.day.app/ping",1],["Firebase (الحفظ)","https://firestore.googleapis.com/",1],["GitHub (البرنامج)","SELF",0]];
+function netProbe(u,nc){const c=typeof AbortController!=="undefined"?new AbortController():null,t0=performance.now(),to=setTimeout(()=>{if(c)c.abort()},8000);
+  return fetch(u,Object.assign({cache:"no-store",signal:c?c.signal:undefined},nc?{mode:"no-cors"}:{})).then(()=>({ok:1,ms:Math.round(performance.now()-t0)}))
+    .catch(e=>({ok:0,ms:Math.round(performance.now()-t0),to:e&&e.name==="AbortError"?1:0})).finally(()=>clearTimeout(to))}
+async function netCheck(say){
+  const res=[],on=navigator.onLine!==false;say("جارٍ الفحص… (حتى 8 ثوانٍ لكل خدمة)");
+  for(const [n,u,nc] of NET_T){const url=u==="QS"?bqBase()+"/v2/logs?count=1":u==="SELF"?location.href.split("#")[0].replace(/[^/]*$/,"")+"sw.js?nc="+Date.now():u;
+    const r=await netProbe(url,nc);res.push([n,r]);}
+  const gen=res.slice(0,2).some(x=>x[1].ok),svc=res.slice(2),bad=svc.filter(x=>!x[1].ok),slow=res.filter(x=>x[1].ok&&x[1].ms>2500);
+  const verdict=!gen&&!bad.length?"الخدمات وصلت لكن فحص الإنترنت العام فشل: نتيجة غير حاسمة، أعد الفحص":
+    !gen&&bad.length===svc.length?"لا يوجد إنترنت على هذه الشبكة الآن (كل الخدمات فشلت)":
+    gen&&bad.length?"الإنترنت يعمل، لكن هذه الشبكة لا توصل إلى: "+bad.map(x=>x[0]).join("، "):
+    slow.length?"كل الخدمات وصلت، لكن الاتصال بطيء":"الشبكة سليمة الآن: كل الخدمات وصلت";
+  const rec={at:Date.now(),on:on?1:0,r:res.map(x=>[x[0],x[1].ok,x[1].ms,x[1].to?1:0]),v:verdict};
+  let H=[];try{H=JSON.parse(localStorage.getItem("dt-netlog")||"[]")}catch(e){}H.push(rec);try{localStorage.setItem("dt-netlog",JSON.stringify(H.slice(-30)))}catch(e){}
+  const line=x=>(x[1]?"✓ ":"✗ ")+x[0]+" · "+(x[1]?x[2]+" ms":x[3]?"لم يرد خلال 8 ثوانٍ":"فشل الاتصال");
+  const hist=H.slice(-6,-1).reverse().map(h=>new Date(h.at).toLocaleString("ar-IQ",{weekday:"short",hour:"2-digit",minute:"2-digit"})+": "+h.v).join("\n");
+  say("النتيجة: "+verdict+"\n"+(on?"":"الهاتف يقول إنه غير متصل.\n")+rec.r.map(line).join("\n")+(hist?"\n\nفحوص سابقة:\n"+hist:""));
+}
 function bqDelLbl(lb,tok,base){if(!lb||!tok)return Promise.resolve(false);return fetch(base+"/v2/messages?label="+encodeURIComponent(lb),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}}).then(r=>r.ok).catch(()=>false)}
 function bqDel(id,tok,base){if(!id)return Promise.resolve(true);return fetch(base+"/v2/messages/"+encodeURIComponent(id),{method:"DELETE",headers:{"Authorization":"Bearer "+tok}}).then(r=>r.ok||r.status===404).catch(()=>false)}
 // pending notifications: {s: our id, a: due time, q: QStash message id}; kept across reloads
@@ -2340,9 +2362,14 @@ function ntPub(q,cd){
 }
 // back in the app: anything whose send never came back (the app was left mid-request) is sent again;
 // the dedup id makes QStash hand back the existing message if the first send did get through
-function ntHeal(){if(!bqOn())return;const now=Date.now();NTQ.forEach(q=>{if(!q.q&&!q.dead&&!NT_PEND[q.s]&&q.t&&q.a>now+3000)ntPub(q,null)})}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(()=>{ntHeal();ntFlushX();ntReconcile()},900);else{NTH.push(Date.now());ntlSave()}});
-setTimeout(()=>{ntHeal();ntFlushX()},2000);setInterval(()=>{if(document.visibilityState==="visible"){ntReconcile();ntFlushX()}},4000);
+// resend what never got a message id: on return to the app, when the connection comes back, and every few seconds while
+// the app is open (spaced out 8 s, 16 s, 32 s, up to 60 s per message, so a network that says "online" but is not does not flood)
+function ntHeal(force){if(!bqOn()||navigator.onLine===false)return;const now=Date.now();let ch=false;
+  NTQ.forEach(q=>{if(q.q||q.dead||NT_PEND[q.s]||!q.t||q.a<=now+3000)return;
+    if(!force&&now-(q.ht||0)<Math.min(60000,8000*Math.pow(2,q.hn||0)))return;q.ht=now;q.hn=(q.hn||0)+1;ch=true;ntPub(q,null)});if(ch)ntSave()}
+window.addEventListener("online",()=>setTimeout(()=>{ntHeal(true);ntFlushX()},700));
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(()=>{ntHeal(true);ntFlushX();ntReconcile()},900);else{NTH.push(Date.now());ntlSave()}});
+setTimeout(()=>{ntHeal(true);ntFlushX()},2000);setInterval(()=>{if(document.visibilityState==="visible"){ntReconcile();ntHeal();ntFlushX()}},4000);
 // cancel the pending notifications whose id starts with `pre` (only ones still in the future)
 let WOS_OK=false;
 // NTX: cancels that have not been confirmed yet (no connection, the app was left, or the message id never came back);
@@ -2452,7 +2479,8 @@ function tickRest(){
 const activeWo=()=>Object.values(S.wos).find(w=>!w.end)||null;
 // transition between exercises: per-exercise value, else the gym default; 0 means use the normal rest
 const exDef=eid=>{for(const g of S.gym.groups){const e=(g.ex||[]).find(x=>x.id===eid);if(e)return e}return null};
-function exTx(ex){const d=exDef(ex.eid),v=d&&+d.tx>0?+d.tx:+S.gym.tx;return v>0?v:0}
+const exGrp=eid=>S.gym.groups.find(g=>(g.ex||[]).some(x=>x.id===eid))||null;
+function exTx(ex){const d=exDef(ex.eid),g=isCd(ex)?null:exGrp(ex.eid),v=d&&+d.tx>0?+d.tx:g&&+g.tx>0?+g.tx:+S.gym.tx;return v>0?v:0}
 const SET_SEC=40;
 // a gap longer than this between two sets (a break, a chat, a session left open) counts only up to it
 const GAP_CAP=300;
@@ -2860,7 +2888,7 @@ function vGym(){
   const all=doneWos();
   if(!S.gym.groups.length)s+='<section class="panel empty"><h2>قسّم تمارينك إلى مجموعات</h2><p class="muted small" style="margin:0">أنشئ مجموعة لكل يوم تمرين، مثل رجل أو ظهر أو صدر، ثم أضف تمارينها وعدد جولات كل تمرين. بعدها تبدأ التمرين من المجموعة بضغطة، وتسجّل الوزن والعدات لكل جولة.</p><div class="row"><button class="btn pri" data-act="wgNew">أول مجموعة</button></div></section>';
   else s+='<div class="cols">'+S.gym.groups.map(g=>{const lw=all.find(x=>x.gid===g.id),ago2=lw?diffD(lw.date,todayK()):null;
-    return '<article class="panel hcard wg"><div class="hhead"><div><h3>'+esc(g.name)+'</h3><div class="lbl">'+exP(g.ex.length)+(lw?' · آخر مرة '+esc(fShort(lw.date))+(ago2===0?" · اليوم":ago2===1?" · أمس":" · منذ "+daysAr(ago2)):" · لم تبدأها بعد")+'</div></div><button class="btn sm" data-act="wgEdit" data-id="'+g.id+'">تعديل</button></div>'+
+    return '<article class="panel hcard wg"><div class="hhead"><div><h3>'+esc(g.name)+'</h3><div class="lbl">'+exP(g.ex.length)+(lw?' · آخر مرة '+esc(fShort(lw.date))+(ago2===0?" · اليوم":ago2===1?" · أمس":" · منذ "+daysAr(ago2)):" · لم تبدأها بعد")+(+g.tx>0?' · انتقال '+fmtS(+g.tx):'')+'</div></div><button class="btn sm" data-act="wgEdit" data-id="'+g.id+'">تعديل</button></div>'+
       (g.ex.length?'<div class="exl">'+g.ex.map(e=>'<button class="exi" data-act="exEdit" data-g="'+g.id+'" data-id="'+e.id+'"><span>'+esc(e.name)+'</span>'+(exNote(e.id)?'<span class="exn">'+esc(exNote(e.id))+'</span>':'')+'<span class="lbl">'+setsP(+e.sets||3)+(+e.rest?' · راحة '+fmtS(+e.rest):"")+'</span></button>').join("")+'</div>':'<p class="muted small" style="margin:0">لا تمارين بعد.</p>')+
       '<div class="row"><button class="btn pri sm" data-act="woStart" data-id="'+g.id+'"'+(g.ex.length?"":" disabled")+'>ابدأ التمرين</button><button class="btn sm" data-act="exNew" data-g="'+g.id+'">+ تمرين</button></div></article>'}).join("")+'</div>';
   if(all.length)s+=gymStatsHTML();
@@ -2869,10 +2897,17 @@ function vGym(){
 function openWg(g){
   const i=g?S.gym.groups.indexOf(g):-1;
   openSheet('<h2>'+(g?"تعديل المجموعة":"مجموعة تمارين جديدة")+'</h2><form class="f" id="wg-form"><div class="fld"><label for="wg-name">الاسم</label><input id="wg-name" name="name" maxlength="40" required value="'+esc(g?g.name:"")+'" placeholder="مثال: رجل"></div>'+
+    (()=>{const own=g?(g.ex||[]).filter(x=>!isCd(x)&&+x.tx>0).length:0;
+      return '<div class="fld"><label for="wg-tx">الانتقال بعد آخر جولة لكل تمارين المجموعة (ثانية)</label><input class="ltr" id="wg-tx" name="tx" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(g&&+g.tx>0?+g.tx:"")+'" placeholder="'+(+S.gym.tx>0?S.gym.tx:"غير مفعّل")+'" style="max-width:160px">'+
+        '<span class="lbl">بعد إنهاء آخر جولة في أي تمرين يبدأ هذا المؤقت ثم التمرين التالي. لا يشمل الكارديو. '+(+S.gym.tx>0?"فارغ يعني المدة العامة ("+S.gym.tx+" ثانية).":"فارغ يعني راحة عادية بعد آخر جولة.")+'</span>'+
+        (own?'<label class="chk"><input type="checkbox" name="txall" checked><span>'+own+(own===1?" تمرين له":" تمارين لها")+' مدة خاصة: وحّدها مع المجموعة</span></label>':"")+'</div>'})()+
     '<p class="err" id="wg-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div>'+
     (g?'<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button class="btn sm" type="button" data-act="wgMove" data-id="'+g.id+'" data-n="-1"'+(i<=0?" disabled":"")+'>نقل للأعلى</button><button class="btn sm" type="button" data-act="wgMove" data-id="'+g.id+'" data-n="1"'+(i>=S.gym.groups.length-1?" disabled":"")+'>نقل للأسفل</button><button class="btn sm danger" type="button" data-act="wgDel" data-id="'+g.id+'">حذف المجموعة</button></div><p class="lbl" style="margin:0">حذف المجموعة يحذف قائمة تمارينها، أما جلساتك السابقة فتبقى في السجل.</p>':"")+'</form>',fd=>{
     const name=String(fd.get("name")||"").trim();if(!name){const e=$("#wg-err");e.textContent="اكتب اسماً للمجموعة.";e.hidden=false;return}
-    const cur=g&&findG(g.id);if(cur)cur.name=name;else S.gym.groups.push({id:uid(),name:name,ex:[]});
+    const txr=String(fd.get("tx")||"").trim(),tx=txr===""?0:parseInt(txr,10);if(!Number.isFinite(tx)||tx<0||tx>900){const e=$("#wg-err");e.textContent="مدة الانتقال من 0 إلى 900 ثانية.";e.hidden=false;return}
+    let cur=g&&findG(g.id);if(cur)cur.name=name;else{cur={id:uid(),name:name,ex:[]};S.gym.groups.push(cur)}
+    if(tx>0)cur.tx=tx;else delete cur.tx;
+    if(fd.get("txall"))(cur.ex||[]).forEach(x=>{if(!isCd(x))delete x.tx});
     saveConfig();closeSheet();render();
   });
 }
@@ -2888,7 +2923,7 @@ function openExForm(g,e){
     '<div class="two ncd"><div class="fld"><label for="ex-sets">عدد الجولات</label><input class="ltr" id="ex-sets" name="sets" type="number" inputmode="numeric" min="1" max="20" step="1" required value="'+(e?+e.sets||3:3)+'"></div>'+
     '<div class="fld"><label for="ex-rest">الراحة بالثواني</label><input class="ltr" id="ex-rest" name="rest" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(e&&+e.rest?+e.rest:"")+'" placeholder="'+S.gym.rest+'"></div></div>'+
     '<span class="lbl ncd">اترك الراحة فارغة لاستخدام المدة الافتراضية ('+S.gym.rest+' ثانية).</span>'+
-    '<div class="fld ncd"><label for="ex-tx">الانتقال بعد آخر جولة بالثواني</label><input class="ltr" id="ex-tx" name="tx" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(e&&+e.tx?+e.tx:"")+'" placeholder="'+(+S.gym.tx>0?S.gym.tx:"غير مفعّل")+'" style="max-width:160px"><span class="lbl">'+(+S.gym.tx>0?"فارغ يعني المدة العامة ("+S.gym.tx+" ثانية).":"فارغ يعني راحة عادية بعد آخر جولة. المدة العامة لكل التمارين في إعدادات الجم.")+'</span></div>'+
+    '<div class="fld ncd"><label for="ex-tx">الانتقال بعد آخر جولة بالثواني</label><input class="ltr" id="ex-tx" name="tx" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(e&&+e.tx?+e.tx:"")+'" placeholder="'+(+g.tx>0?g.tx:+S.gym.tx>0?S.gym.tx:"غير مفعّل")+'" style="max-width:160px"><span class="lbl">'+(+g.tx>0?"فارغ يعني مدة المجموعة ("+g.tx+" ثانية).":+S.gym.tx>0?"فارغ يعني المدة العامة ("+S.gym.tx+" ثانية).":"فارغ يعني راحة عادية بعد آخر جولة. المدة العامة لكل التمارين في إعدادات الجم.")+'</span></div>'+
     '<div class="three ncd"><div class="fld"><label for="ex-lo">أقل عدات</label><input class="ltr" id="ex-lo" name="lo" type="number" inputmode="numeric" min="1" max="50" value="'+(e&&+e.lo?+e.lo:8)+'"></div>'+
     '<div class="fld"><label for="ex-hi">أعلى عدات</label><input class="ltr" id="ex-hi" name="hi" type="number" inputmode="numeric" min="1" max="50" value="'+(e&&+e.hi?+e.hi:12)+'"></div>'+
     '<div class="fld"><label for="ex-step">خطوة الوزن (كغم)</label><input class="ltr" id="ex-step" name="step" type="number" inputmode="decimal" min="0.25" max="50" step="any" value="'+(e&&+e.step?+e.step:2.5)+'"></div></div>'+
@@ -2988,7 +3023,7 @@ function bqSetHTML(){const c=bqCfg();
     '<div class="fld"><label for="gs-bqs">صوت الإشعار (اسمه في تطبيق Bark)</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input class="ltr" id="gs-bqs" name="bqs" list="bq-snds" value="'+esc(c.snd||"alarm")+'" autocomplete="off" spellcheck="false" style="flex:1"><button class="btn sm" type="button" data-act="bqSnd">تجربة الصوت</button></div>'+
       '<datalist id="bq-snds">'+["daftar-rest","alarm","anticipate","bell","birdsong","bloom","calypso","chime","choo","descent","electronic","fanfare","glass","gotosleep","healthnotification","horn","ladder","mailsent","minuet","multiwayinvitation","newmail","newsflash","noir","paymentsuccess","shake","sherwoodforest","spell","suspense","telegraph","tiptoes","typewriters","update"].map(n=>'<option value="'+n+'">').join("")+'</datalist></div>'+
     '<label class="chk"><input type="checkbox" name="bqc"'+(c.call?" checked":"")+'><span>كرّر الصوت 30 ثانية (مثل المنبّه)</span></label>'+
-    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="bqDiag">تشخيص الاتصال</button><button class="btn sm" type="button" data-act="bqCases">اختبار كل الحالات</button><button class="btn sm" type="button" data-act="bqLog">سجل الإشعارات</button><button class="btn sm danger" type="button" data-act="bqKillAll">إلغاء كل الإشعارات المنتظرة</button></div><span class="lbl" id="gs-bqmsg" role="status" style="white-space:pre-line"></span>'+
+    '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="bqDiag">تشخيص الاتصال</button><button class="btn sm" type="button" data-act="bqCases">اختبار كل الحالات</button><button class="btn sm" type="button" data-act="bqLog">سجل الإشعارات</button><button class="btn sm" type="button" data-act="netChk">فحص الشبكة</button><button class="btn sm danger" type="button" data-act="bqKillAll">إلغاء كل الإشعارات المنتظرة</button></div><span class="lbl" id="gs-bqmsg" role="status" style="white-space:pre-line"></span>'+
     '<span class="lbl">«اختبار كل الحالات» يعمل بعد التفعيل والحفظ، ويمرّ على نفس الطريق الذي يستعمله التمرين.</span></div>'}
 // a new exercise goes before the cardio that ends a day; cardio itself goes last
 function exPlace(g,x){const i=g.ex.indexOf(x);if(i<0||x.k==="cardio")return;g.ex.splice(i,1);let j=g.ex.length;while(j>0&&g.ex[j-1].k==="cardio")j--;g.ex.splice(j,0,x)}
@@ -4867,6 +4902,7 @@ document.addEventListener("click",e=>{
       // the cancel path a stopped timer uses, hit while the publish request is still in flight
       ntAt("xc"+now,now+45000,"خطأ في الإلغاء","هذا الإشعار كان يجب أن يُلغى. أخبر Claude.");ntCancel("xc");
       if(m)m.textContent="جُدولت 5 إشعارات، وأُلغي سادس فوراً. اقفل الهاتف الآن:\n"+C.map(c=>"بعد "+c[0]+" ث: «"+c[1]+"» ("+c[3]+")").join("\n")+"\nإذا وصل «خطأ في الإلغاء» فالإلغاء لا يعمل.";break}
+    case "netChk":{const m=$("#gs-bqmsg");netCheck(t=>{if(m)m.textContent=t});break}
     case "bqDiag":{const m=$("#gs-bqmsg"),km=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(($("#gs-bqk")||{}).value)),bp=bqParse(($("#gs-bqt")||{}).value,($("#gs-bqu")||{}).value),tok=bp.tok,base=(bp.url||"https://qstash.upstash.io").replace(/\/+$/,"");
       if(bp.url&&$("#gs-bqu")&&!pcClean($("#gs-bqu").value))$("#gs-bqu").value=bp.url;if($("#gs-bqt")&&$("#gs-bqt").value!==tok)$("#gs-bqt").value=tok;
       if(!km||!tok){if(m)m.textContent="ضع رابط Bark ورمز QStash أولاً.";break}
