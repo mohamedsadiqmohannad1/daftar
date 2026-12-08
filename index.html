@@ -423,6 +423,7 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .nchip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--muted)}
 .nchip .num{font-size:11px;opacity:.75}
 .nchip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.vcard{gap:12px}.vsent{font-size:18px;line-height:1.6;margin:0}.vdef{margin:0;color:var(--muted);font-size:15px}.vblank{letter-spacing:2px;color:var(--accent)}.vhit{color:var(--accent);text-decoration:underline}.vword{font-size:24px}.vok{color:var(--good)}.vbad{color:var(--bad)}.vgr{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.vback{display:flex;flex-direction:column;gap:6px}.vchips{display:flex;flex-wrap:wrap;gap:6px}.vrow{display:flex;flex-direction:column;gap:4px;padding:12px}#vq-in{font-size:18px;padding:10px 12px}
 .nchip.bust.on{background:var(--bad);border-color:var(--bad);color:#fff}
 .bustb{border:1.5px solid var(--bad);display:flex;flex-direction:column;gap:6px}
 .bustb h2{color:var(--bad);margin:0;font-size:17px}
@@ -928,6 +929,7 @@ body.resting #tbar{top:calc(env(safe-area-inset-top,0px) + var(--resth,72px))}
     <button class="more-t" data-act="tab" data-t="notes" id="tab-notes"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>الأفكار</button>
     <button class="more-t" data-act="tab" data-t="goals" id="tab-goals"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8"/></svg>الأهداف</button>
     <button class="more-t" data-act="tab" data-t="weight" id="tab-weight"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 9.5a5 5 0 0 1 7 0L12 13z"/></svg>الوزن</button>
+    <button class="more-t" data-act="tab" data-t="vocab" id="tab-vocab"><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/><path d="M6.5 8h2M15.5 8h2"/></svg>الكلمات</button>
     <button class="more-t" data-act="tab" data-t="month" id="tab-month"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h8M8 17h5"/></svg>الشهر</button>
     <button data-act="moreTog" id="tab-more" aria-label="المزيد من الأقسام"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span class="mlab">المزيد</span></button>
   </div>
@@ -984,8 +986,8 @@ const ICON={
 
 /* ---------- state ---------- */
 const S={gym:{groups:[],rest:90},wos:{},gsel:null,gall:false,habits:[],groups:[],ngroups:[],ggroups:[],todos:{},days:{},goals:{},notes:{},wgoal:null,lastBackup:null,mode:"loading",cur:todayK(),tab:"today"};
-try{const t=localStorage.getItem("dt-tab");if(t&&["today","memories","habits","gym","nutri","notes","goals","weight","month"].includes(t))S.tab=t}catch(e){}
-if(["today","memories","habits","gym","nutri","notes","goals","weight","month"].includes(location.hash.slice(1)))S.tab=location.hash.slice(1);
+try{const t=localStorage.getItem("dt-tab");if(t&&["today","memories","habits","gym","nutri","notes","goals","weight","vocab","month"].includes(t))S.tab=t}catch(e){}
+if(["today","memories","habits","gym","nutri","notes","goals","weight","vocab","month"].includes(location.hash.slice(1)))S.tab=location.hash.slice(1);
 
 /* ---------- storage ---------- */
 // Embedded sync settings. Leave null to use the in-app setup screen instead.
@@ -1017,7 +1019,7 @@ function queueWrite(path,data){
 // never replaced. Per-day task values, each frozen week and each custom food, recipe and saved meal are separate fields.
 const BASE=new Map(),DEL={del:1};
 // which maps are compared key by key (a nested object = go one level further); everything else is written as one field
-const DEPTH={"app/config":{monx:{},mon:{},dfix:{},nut:{foods:{},recipes:{},meals:{},units:{}},gym:{xn:{}},ui:{}},days:{h:{},xh:{}}};
+const DEPTH={"app/config":{monx:{},mon:{},dfix:{},nut:{foods:{},recipes:{},meals:{},units:{}},gym:{xn:{}},ui:{},voc:{}},days:{h:{},xh:{}},vocab:{w:{}}};
 const isObj=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
 const stab=x=>JSON.stringify(x,(k,v)=>isObj(v)?Object.keys(v).sort().reduce((o,kk)=>{o[kk]=v[kk];return o},{}):v);
 function seenDoc(p,d){if(d==null)BASE.delete(p);else BASE.set(p,JSON.stringify(d))}
@@ -1060,12 +1062,12 @@ window.addEventListener("pagehide",flushAll);
 let localTimer=null;
 function persistLocal(){
   clearTimeout(localTimer);
-  localTimer=setTimeout(()=>{try{localStorage.setItem("dt-data",JSON.stringify({habits:S.habits,groups:S.groups,days:S.days,goals:S.goals,notes:S.notes,wgoal:S.wgoal,lastBackup:S.lastBackup,ngroups:S.ngroups,ggroups:S.ggroups,todos:S.todos,gym:S.gym,wos:S.wos,nutri:S.nutri,nut:S.nut,ui:S.ui,mon:S.mon,monx:S.monx,auto:S.auto}))}catch(e){}},250);
+  localTimer=setTimeout(()=>{try{localStorage.setItem("dt-data",JSON.stringify({habits:S.habits,groups:S.groups,days:S.days,goals:S.goals,notes:S.notes,wgoal:S.wgoal,lastBackup:S.lastBackup,ngroups:S.ngroups,ggroups:S.ggroups,todos:S.todos,gym:S.gym,wos:S.wos,nutri:S.nutri,nut:S.nut,ui:S.ui,mon:S.mon,monx:S.monx,auto:S.auto,voc:S.voc,vocC:S.vocC}))}catch(e){}},250);
 }
 function loadLocal(){
-  try{const raw=localStorage.getItem("dt-data");if(raw){const o=JSON.parse(raw);S.habits=o.habits||[];S.groups=o.groups||[];S.days=o.days||{};S.goals=o.goals||{};S.notes=o.notes||{};S.wgoal=o.wgoal||null;S.lastBackup=o.lastBackup||null;S.ngroups=o.ngroups||[];S.ggroups=o.ggroups||[];S.todos=o.todos||{};S.gym=o.gym&&Array.isArray(o.gym.groups)?o.gym:{groups:[],rest:90};S.wos=o.wos||{};S.nutri=o.nutri||{};S.nut=o.nut||null;S.mon=o.mon&&typeof o.mon==="object"?o.mon:{};S.monx=o.monx&&typeof o.monx==="object"?o.monx:{};S.auto=o.auto&&typeof o.auto==="object"?o.auto:{};if(o.ui){S.ui=o.ui;applyTheme()}}}catch(e){}
+  try{const raw=localStorage.getItem("dt-data");if(raw){const o=JSON.parse(raw);if(o.voc&&typeof o.voc==="object")S.voc=o.voc;if(o.vocC&&typeof o.vocC==="object")S.vocC=o.vocC;S.habits=o.habits||[];S.groups=o.groups||[];S.days=o.days||{};S.goals=o.goals||{};S.notes=o.notes||{};S.wgoal=o.wgoal||null;S.lastBackup=o.lastBackup||null;S.ngroups=o.ngroups||[];S.ggroups=o.ggroups||[];S.todos=o.todos||{};S.gym=o.gym&&Array.isArray(o.gym.groups)?o.gym:{groups:[],rest:90};S.wos=o.wos||{};S.nutri=o.nutri||{};S.nut=o.nut||null;S.mon=o.mon&&typeof o.mon==="object"?o.mon:{};S.monx=o.monx&&typeof o.monx==="object"?o.monx:{};S.auto=o.auto&&typeof o.auto==="object"?o.auto:{};if(o.ui){S.ui=o.ui;applyTheme()}}}catch(e){}
 }
-const cfgDoc=()=>{const o={habits:S.habits,groups:S.groups,v:2};if(S.ngroups.length)o.ngroups=S.ngroups;if(S.ggroups.length)o.ggroups=S.ggroups;if(S.gym.groups.length||S.gym.rest!==90)o.gym=S.gym;if(+S.wgoal>0)o.wgoal=+S.wgoal;if(S.lastBackup)o.lastBackup=S.lastBackup;if(S.nut)o.nut=S.nut;if(S.cmp&&S.cmp.length)o.cmp=S.cmp;if(S.cmpS)o.cmpS=S.cmpS;if(S.chal&&S.chal.length)o.chal=S.chal;if(S.dfix&&Object.keys(S.dfix).length)o.dfix=S.dfix;if(S.mon&&Object.keys(S.mon).length)o.mon=S.mon;if(S.auto&&Object.keys(S.auto).length)o.auto=S.auto;if(S.monx&&Object.keys(S.monx).length)o.monx=S.monx;if(S.chalNo&&S.chalNo.length)o.chalNo=S.chalNo.slice(-200);if(S.mdw&&Object.keys(S.mdw).length)o.mdw=S.mdw;if(S.ui&&(S.ui.pal||S.ui.thm||S.ui.tabs||S.ui.pts===false))o.ui=S.ui;return JSON.parse(JSON.stringify(o))};
+const cfgDoc=()=>{const o={habits:S.habits,groups:S.groups,v:2};if(S.ngroups.length)o.ngroups=S.ngroups;if(S.ggroups.length)o.ggroups=S.ggroups;if(S.gym.groups.length||S.gym.rest!==90)o.gym=S.gym;if(+S.wgoal>0)o.wgoal=+S.wgoal;if(S.lastBackup)o.lastBackup=S.lastBackup;if(S.nut)o.nut=S.nut;if(S.cmp&&S.cmp.length)o.cmp=S.cmp;if(S.cmpS)o.cmpS=S.cmpS;if(S.chal&&S.chal.length)o.chal=S.chal;if(S.dfix&&Object.keys(S.dfix).length)o.dfix=S.dfix;if(S.mon&&Object.keys(S.mon).length)o.mon=S.mon;if(S.auto&&Object.keys(S.auto).length)o.auto=S.auto;if(S.monx&&Object.keys(S.monx).length)o.monx=S.monx;if(S.chalNo&&S.chalNo.length)o.chalNo=S.chalNo.slice(-200);if(S.mdw&&Object.keys(S.mdw).length)o.mdw=S.mdw;if(S.vocC&&Object.keys(S.vocC).length)o.voc=S.vocC;if(S.ui&&(S.ui.pal||S.ui.thm||S.ui.tabs||S.ui.pts===false))o.ui=S.ui;return JSON.parse(JSON.stringify(o))};
 const saveConfig=()=>queueWrite("app/config",cfgDoc());
 const saveNote=id=>queueWrite("notes/"+id,S.notes[id]||null);
 const saveTodoX=0;const saveTodo=id=>queueWrite("todos/"+id,S.todos[id]||null);
@@ -1107,19 +1109,19 @@ let unsubs=[];
 // Listeners first deliver what is stored on this device, then the database's copy. Work that writes on its own
 // (freezing finished weeks, publishing the shared numbers, steps, old-format migration) waits until every listener
 // has delivered the database's copy at least once; freezing a week also needs them all to be current at that moment.
-const SYNC_KEYS=["c","d","g","n","t","w","u"];let LIVE={},SRV_ONCE=false;
+const SYNC_KEYS=["c","d","g","n","t","w","u","v"];let LIVE={},SRV_ONCE=false;
 const srvNow=()=>SRV_ONCE&&SYNC_KEYS.every(x=>LIVE[x]);
 function syncMark(key,fromCache){LIVE[key]=!fromCache;if(!SRV_ONCE&&S.mode==="db"&&SYNC_KEYS.every(x=>LIVE[x])){SRV_ONCE=true;migrateX();watchHK();queueShare();gtCap()}}
 function startDB(db){
   stopFriends();stopHK();SH_LAST="";SH_ERR="";
   DB=db;S.mode="loading";BASE.clear();LIVE={};SRV_ONCE=false;render();
   unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];
-  let got={c:false,d:false,g:false,n:false,t:false,w:false,u:false};
-  const ready=()=>{if(got.c&&got.d&&got.g&&got.n&&got.t&&got.w&&got.u&&S.mode==="loading"){S.mode="db";setSync()}render()};let cfgJ=null;
+  let got={c:false,d:false,g:false,n:false,t:false,w:false,u:false,v:false};
+  const ready=()=>{if(got.c&&got.d&&got.g&&got.n&&got.t&&got.w&&got.u&&got.v&&S.mode==="loading"){S.mode="db";setSync()}render()};let cfgJ=null;
   const onErr=e=>{if(S.mode==="loading")S.mode="db";showBanner(e&&e.code==="permission-denied"?"قاعدة البيانات رفضت الوصول. تحقق من قواعد الأمان في الخطوة الثالثة من الإعداد.":"انقطع الاتصال بقاعدة البيانات. أعد فتح الصفحة.");setSync()};
   unsubs.push(DB.doc("app/config").onSnapshot(snap=>{
     const j=snap.exists?stab(snap.data()):"";if(got.c&&j===cfgJ){syncMark("c",snap.fromCache);return}
-    if(!isDirty("app/config")){cfgJ=j;const d=snap.exists?snap.data():null;seenDoc("app/config",d);S.habits=d&&Array.isArray(d.habits)?JSON.parse(JSON.stringify(d.habits)):[];S.groups=d&&Array.isArray(d.groups)?JSON.parse(JSON.stringify(d.groups)):[];S.wgoal=d&&+d.wgoal>0?+d.wgoal:null;S.lastBackup=d&&d.lastBackup||null;S.ngroups=d&&Array.isArray(d.ngroups)?JSON.parse(JSON.stringify(d.ngroups)):[];S.ggroups=d&&Array.isArray(d.ggroups)?JSON.parse(JSON.stringify(d.ggroups)):[];S.gym=d&&d.gym&&Array.isArray(d.gym.groups)?JSON.parse(JSON.stringify(d.gym)):{groups:[],rest:90};if(!(+S.gym.rest>0))S.gym.rest=90;S.nut=d&&d.nut&&typeof d.nut==="object"?JSON.parse(JSON.stringify(d.nut)):null;S.cmp=d&&Array.isArray(d.cmp)?d.cmp.filter(c=>c&&c.uid).map(c=>({uid:String(c.uid),name:String(c.name||"صديق")})):[];S.dfix=d&&d.dfix&&typeof d.dfix==="object"?JSON.parse(JSON.stringify(d.dfix)):{};S.mon=d&&d.mon&&typeof d.mon==="object"&&!Array.isArray(d.mon)?JSON.parse(JSON.stringify(d.mon)):{};S.monx=d&&d.monx&&typeof d.monx==="object"&&!Array.isArray(d.monx)?JSON.parse(JSON.stringify(d.monx)):{};S.auto=d&&d.auto&&typeof d.auto==="object"?{...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.mem||"")?{mem:d.auto.mem}:{}),...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.rev||"")?{rev:d.auto.rev}:{})}:{};S.chal=d&&Array.isArray(d.chal)?d.chal.filter(c=>c&&c.id&&c.log!==undefined).map(c=>JSON.parse(JSON.stringify(c))):[];S.chalNo=d&&Array.isArray(d.chalNo)?d.chalNo.map(String):[];S.mdw=d&&d.mdw&&typeof d.mdw==="object"&&!Array.isArray(d.mdw)?JSON.parse(JSON.stringify(d.mdw)):{};S.cmpS=d&&d.cmpS&&typeof d.cmpS==="object"?{g:d.cmpS.g!==false,gym:!!d.cmpS.gym,st:!!d.cmpS.st}:null;setTimeout(()=>{watchFriends();watchHK()},0);if(d&&d.ui&&typeof d.ui==="object"){S.ui={pal:d.ui.pal||"",thm:d.ui.thm||"",pts:d.ui.pts!==false};if(Array.isArray(d.ui.tabs))S.ui.tabs=d.ui.tabs.map(String);applyTabs();saveUiLocal();applyTheme()}}
+    if(!isDirty("app/config")){cfgJ=j;const d=snap.exists?snap.data():null;seenDoc("app/config",d);S.habits=d&&Array.isArray(d.habits)?JSON.parse(JSON.stringify(d.habits)):[];S.groups=d&&Array.isArray(d.groups)?JSON.parse(JSON.stringify(d.groups)):[];S.wgoal=d&&+d.wgoal>0?+d.wgoal:null;S.lastBackup=d&&d.lastBackup||null;S.ngroups=d&&Array.isArray(d.ngroups)?JSON.parse(JSON.stringify(d.ngroups)):[];S.ggroups=d&&Array.isArray(d.ggroups)?JSON.parse(JSON.stringify(d.ggroups)):[];S.gym=d&&d.gym&&Array.isArray(d.gym.groups)?JSON.parse(JSON.stringify(d.gym)):{groups:[],rest:90};if(!(+S.gym.rest>0))S.gym.rest=90;S.nut=d&&d.nut&&typeof d.nut==="object"?JSON.parse(JSON.stringify(d.nut)):null;S.cmp=d&&Array.isArray(d.cmp)?d.cmp.filter(c=>c&&c.uid).map(c=>({uid:String(c.uid),name:String(c.name||"صديق")})):[];S.dfix=d&&d.dfix&&typeof d.dfix==="object"?JSON.parse(JSON.stringify(d.dfix)):{};S.mon=d&&d.mon&&typeof d.mon==="object"&&!Array.isArray(d.mon)?JSON.parse(JSON.stringify(d.mon)):{};S.monx=d&&d.monx&&typeof d.monx==="object"&&!Array.isArray(d.monx)?JSON.parse(JSON.stringify(d.monx)):{};S.auto=d&&d.auto&&typeof d.auto==="object"?{...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.mem||"")?{mem:d.auto.mem}:{}),...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.rev||"")?{rev:d.auto.rev}:{})}:{};S.chal=d&&Array.isArray(d.chal)?d.chal.filter(c=>c&&c.id&&c.log!==undefined).map(c=>JSON.parse(JSON.stringify(c))):[];S.chalNo=d&&Array.isArray(d.chalNo)?d.chalNo.map(String):[];S.mdw=d&&d.mdw&&typeof d.mdw==="object"&&!Array.isArray(d.mdw)?JSON.parse(JSON.stringify(d.mdw)):{};S.vocC=d&&isObj(d.voc)?JSON.parse(JSON.stringify(d.voc)):{};S.cmpS=d&&d.cmpS&&typeof d.cmpS==="object"?{g:d.cmpS.g!==false,gym:!!d.cmpS.gym,st:!!d.cmpS.st}:null;setTimeout(()=>{watchFriends();watchHK()},0);if(d&&d.ui&&typeof d.ui==="object"){S.ui={pal:d.ui.pal||"",thm:d.ui.thm||"",pts:d.ui.pts!==false};if(Array.isArray(d.ui.tabs))S.ui.tabs=d.ui.tabs.map(String);applyTabs();saveUiLocal();applyTheme()}}
     got.c=true;ready();syncMark("c",snap.fromCache);
   },onErr));
   unsubs.push(DB.collection("days").orderBy("d","desc").limit(1000).onSnapshot(snap=>{
@@ -1150,6 +1152,13 @@ function startDB(db){
     Object.keys(S.nutri).forEach(k=>{const it=dirty.get("nutri/"+k);if(!nn[k]&&it&&it.data!==null)nn[k]=S.nutri[k]});
     S.nutri=nn;got.u=true;ready();syncMark("u",snap.fromCache);
   },onErr));
+  unsubs.push(DB.collection("vocab").onSnapshot(snap=>{
+    if(got.v&&snap.nch===0){syncMark("v",snap.fromCache);return}seenCol("vocab/",snap.docs);
+    const nv={};
+    snap.docs.forEach(doc=>{const p="vocab/"+doc.id;nv[doc.id]=isDirty(p)&&S.voc[doc.id]?S.voc[doc.id]:JSON.parse(JSON.stringify(doc.data()))});
+    Object.keys(S.voc).forEach(k=>{const it=dirty.get("vocab/"+k);if(!nv[k]&&it&&it.data!==null)nv[k]=S.voc[k]});
+    S.voc=nv;got.v=true;ready();syncMark("v",snap.fromCache);
+  },onErr));
   unsubs.push(DB.collection("todos").onSnapshot(snap=>{
     if(got.t&&snap.nch===0){syncMark("t",snap.fromCache);return}seenCol("todos/",snap.docs);
     const nt={};
@@ -1165,7 +1174,7 @@ function startDB(db){
     S.notes=nn;got.n=true;ready();syncMark("n",snap.fromCache);
   },onErr));
 }
-function resetState(){WOS_OK=false;BASE.clear();LIVE={};SRV_ONCE=false;S.dfix={};S.mon={};S.monx={};S.auto={};S.chal=[];S.chalNo=[];S.mdw={};stopFriends();stopHK();S.cmp=[];SH_LAST="";S.nutri={};S.nut=null;S.gym={groups:[],rest:90};S.wos={};S.ngroups=[];S.ggroups=[];S.todos={};S.wgoal=null;S.lastBackup=null;S.habits=[];S.groups=[];S.days={};S.goals={};S.notes={};dirty.clear();pendingN=0}
+function resetState(){S.voc={};S.vocC={};if(S.vc)S.vc.q=null;WOS_OK=false;BASE.clear();LIVE={};SRV_ONCE=false;S.dfix={};S.mon={};S.monx={};S.auto={};S.chal=[];S.chalNo=[];S.mdw={};stopFriends();stopHK();S.cmp=[];SH_LAST="";S.nutri={};S.nut=null;S.gym={groups:[],rest:90};S.wos={};S.ngroups=[];S.ggroups=[];S.todos={};S.wgoal=null;S.lastBackup=null;S.habits=[];S.groups=[];S.days={};S.goals={};S.notes={};dirty.clear();pendingN=0}
 
 async function init(){
   if(window.__MOCKDB){userEmail="test@example.com";startDB(window.__MOCKDB);return}
@@ -1476,7 +1485,7 @@ function tbarSync(){
   el.innerHTML='<b class="num">'+L(Math.round(p*100)+"%")+'</b><span class="tb"><i style="width:'+Math.round(p*100)+'%"></i></span><span class="num">'+L(num(sc.got,0)+" / "+num(sc.max,0))+'</span>';
   TB_IO=new IntersectionObserver(es=>{el.classList.toggle("on",!es[0].isIntersecting)});TB_IO.observe(sm);
 }
-const TAB_DEF=["today","memories","gym","nutri","habits","notes","goals","weight","month"];
+const TAB_DEF=["today","memories","gym","nutri","habits","notes","goals","weight","vocab","month"];
 let MORE_T=TAB_DEF.slice(4);
 const tabOrder=()=>{const o=S.ui&&Array.isArray(S.ui.tabs)?S.ui.tabs.filter(t=>TAB_DEF.includes(t)):[];TAB_DEF.forEach(t=>{if(!o.includes(t))o.push(t)});return o};
 function applyTabs(){const box=document.querySelector("nav.tabs .in"),mb=$("#tab-more");if(!box||!mb)return;const o=tabOrder();
@@ -4550,6 +4559,143 @@ function groupChips(kind){
   return '<div class="nchips">'+chip("","الكل")+list.map(g=>chip(g.id,g.name)).join("")+(list.length&&cnt("_none")?chip("_none","بدون مجموعة"):"")+'<button class="nchip add" data-act="ngNew" data-k="'+kind+'">+ مجموعة</button>'+
     (cur&&cur!=="_none"&&has(cur)?'<button class="chip-link" data-act="ngEdit" data-k="'+kind+'" data-id="'+cur+'">تعديل المجموعة</button>':"")+'</div>';
 }
+/* ---------- vocabulary («الكلمات») ----------
+   Words live in vocab/{YYYY-MM} documents (month the word was added), field w = {id: word}, so the whole list is a handful
+   of documents to read. A word: w (the word), f (its form in the sentence when different), s (the sentence it was met in),
+   df (definition in your own words), co (collocations), src (where), at (day added), and for review: due (day), iv (days),
+   ef (ease), n (successful recalls in a row), rv (reviews), lp (times forgotten), fr (day first reviewed), ls (last review),
+   us/ua (your own sentence using it and the day).
+   Review asks for recall, not recognition: the sentence with the word blanked and your definition; you type the word,
+   then grade yourself. Scheduling is SM-2 style: intervals grow by the ease factor after each success and restart after
+   a failure; a forgotten word comes back once more in the same session. */
+S.voc=S.voc||{};S.vocC=S.vocC||{};S.vc={view:"",q:null,msg:""};
+const vocM=k=>k.slice(0,7);
+function vWords(){const o=[];Object.keys(S.voc).sort().forEach(m=>{const w=(S.voc[m]&&S.voc[m].w)||{};Object.keys(w).forEach(id=>{const x=w[id];if(x&&x.w)o.push(Object.assign({id:id,m:m},x))})});return o}
+const vGet=(m,id)=>S.voc[m]&&S.voc[m].w&&S.voc[m].w[id]||null;
+const saveV=m=>queueWrite("vocab/"+m,S.voc[m]&&Object.keys(S.voc[m].w||{}).length?S.voc[m]:null);
+const vNewPerDay=()=>{const n=+(S.vocC&&S.vocC.nd);return n>=1&&n<=50?Math.round(n):8};
+const vIsNew=x=>!(+x.rv>0);
+const vDue=(x,t)=>!vIsNew(x)&&(x.due||"")<=t;
+const vEsc=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+// the word as it stands in the sentence, found case-insensitively as a whole word; null if absent
+function vFind(x){const s=x.s||"";for(const t of [x.f,x.w]){if(!t)continue;const m=new RegExp("(^|[^A-Za-z])("+vEsc(t)+")(?![A-Za-z])","i").exec(s);if(m)return {i:m.index+m[1].length,t:m[2]}}return null}
+function vCloze(x){const s=x.s||"",h=vFind(x);if(!h)return esc(s);return esc(s.slice(0,h.i))+'<b class="vblank">'+"_".repeat(Math.max(4,Math.min(12,h.t.length)))+'</b>'+esc(s.slice(h.i+h.t.length))}
+function vFull(x){const s=x.s||"",h=vFind(x);if(!h)return esc(s);return esc(s.slice(0,h.i))+'<b class="vhit">'+esc(h.t)+'</b>'+esc(s.slice(h.i+h.t.length))}
+const vNorm=s=>String(s||"").trim().toLowerCase().replace(/[’']/g,"'").replace(/\s+/g," ");
+const vRight=(x,typed)=>{const a=vNorm(typed);if(!a)return false;const h=vFind(x);return a===vNorm(x.w)||(!!x.f&&a===vNorm(x.f))||(!!h&&a===vNorm(h.t))};
+function vSay(w){try{const u=new SpeechSynthesisUtterance(w);u.lang="en-US";u.rate=0.9;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+// the session: due words first (oldest due first), then new words up to today's limit, in the order they were added
+function vQueue(){const t=todayK(),all=vWords(),newToday=all.filter(x=>x.fr===t).length,room=Math.max(0,vNewPerDay()-newToday);
+  const due=all.filter(x=>vDue(x,t)).sort((a,b)=>(a.due<b.due?-1:a.due>b.due?1:0)||(a.at<b.at?-1:1));
+  const nw=all.filter(vIsNew).sort((a,b)=>(a.at<b.at?-1:a.at>b.at?1:0)||(a.id<b.id?-1:1)).slice(0,room);
+  return {due:due,nw:nw,newLeft:room,newWaiting:all.filter(vIsNew).length}}
+// grade 1 forgot, 2 hard, 3 good, 4 easy
+function vGrade(x,g){const t=todayK();x.rv=(+x.rv||0)+1;if(!x.fr)x.fr=t;x.ls=t;let ef=+x.ef>0?+x.ef:2.5,iv=+x.iv||0,n=+x.n||0;
+  if(g===1){x.lp=(+x.lp||0)+1;n=0;iv=1;ef=Math.max(1.3,ef-0.2)}
+  else{n++;if(g===2){iv=Math.max(1,Math.round((iv||1)*1.2));ef=Math.max(1.3,ef-0.15)}
+    else if(n===1)iv=g===4?3:1;else if(n===2)iv=g===4?6:3;else iv=Math.max(iv+1,Math.round(iv*ef*(g===4?1.3:1)));
+    if(g===4)ef=Math.min(3,ef+0.15)}
+  x.ef=Math.round(ef*100)/100;x.iv=Math.min(iv,3650);x.n=n;x.due=addD(t,x.iv)}
+// a task named after vocabulary is ticked once today's due words are all reviewed (and at least one was)
+function vSyncHabit(){const h=linkHabit(/كلمات|مفردات|vocab|انكليزي|إنجليزي|انجليزي/i);if(!h||isQ(h))return;const t=todayK(),q=vQueue();
+  if(q.due.length||!vWords().some(x=>x.ls===t))return;const dd=ensureDay(t);if(!dd.h[h.id]){dd.h[h.id]=1;touchStart(h,t);saveDay(t)}}
+// inflections close enough to count as using the word in your own writing
+function vForms(x){const o=new Set(),add=v=>{if(v)o.add(v.toLowerCase())};[x.w,x.f].forEach(b=>{if(!b)return;b=b.toLowerCase();add(b);
+  if(b.includes(" "))return;["s","es","ed","d","ing","ly","er","ers","ment","ness"].forEach(e=>add(b+e));
+  if(/e$/.test(b)){add(b.slice(0,-1)+"ing");add(b.slice(0,-1)+"ed")}if(/y$/.test(b)){add(b.slice(0,-1)+"ies");add(b.slice(0,-1)+"ied");add(b.slice(0,-1)+"ily")}
+  if(/[^aeiou][aeiou][bdgklmnprt]$/.test(b)){add(b+b.slice(-1)+"ed");add(b+b.slice(-1)+"ing")}});return o}
+function vUsedIn(x,text){const forms=vForms(x),low=text.toLowerCase();
+  const sents=text.split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
+  for(const s of sents){const l=s.toLowerCase();for(const f of forms){if(f.includes(" ")?l.includes(f):new RegExp("(^|[^a-z])"+vEsc(f)+"(?![a-z])").test(l))return s}}
+  return null}
+
+function vVocab(){
+  const v=S.vc.view||"main",t=todayK(),all=vWords(),q=vQueue();
+  let s='<section class="sec-h"><h2 class="dsp">الكلمات</h2><div class="row"><button class="btn pri sm" data-act="vAdd">إضافة كلمة</button></div></section>';
+  s+='<div class="rng" role="group" aria-label="العرض" style="align-self:flex-start">'+[["main","المراجعة"],["list","كل الكلمات"],["write","الاستعمال"],["size","قياس الحجم"]].map(r=>'<button data-act="vView" data-v="'+r[0]+'" class="'+(v===r[0]?"on":"")+'">'+r[1]+'</button>').join("")+'</div>';
+  if(S.vc.msg){s+='<p class="lbl" role="status" style="margin:0">'+esc(S.vc.msg)+'</p>'}
+  if(v==="list")return s+vListHTML(all);
+  if(v==="write")return s+vWriteHTML(all);
+  if(v==="size")return s+vSizeHTML();
+  if(S.vc.q)return s+vCardHTML();
+  const learned=all.filter(x=>+x.iv>=21).length,revToday=all.filter(x=>x.ls===t).length,unused=all.filter(x=>!x.us&&!vIsNew(x)).length;
+  s+='<section class="panel sec"><div class="kv"><div><b>'+L(q.due.length)+'</b><span>للمراجعة اليوم</span></div><div><b>'+L(q.nw.length)+'</b><span>جديدة اليوم (من '+L(vNewPerDay())+')</span></div><div><b>'+L(revToday)+'</b><span>راجعتها اليوم</span></div><div><b>'+L(all.length)+'</b><span>كل الكلمات</span></div><div><b>'+L(learned)+'</b><span>ثابتة (فاصلها 3 أسابيع فأكثر)</span></div></div>'+
+    (q.due.length+q.nw.length?'<button class="btn pri" data-act="vStart">ابدأ المراجعة ('+L(q.due.length+q.nw.length)+')</button>':'<p class="small" style="margin:0">'+(all.length?"لا شيء للمراجعة الآن."+(q.newWaiting?" "+L(q.newWaiting)+" كلمة جديدة تنتظر، وحد اليوم اكتمل.":""):"أضف أول كلمة: الكلمة، والجملة التي قرأتها فيها، وتعريفك القصير لها.")+'</p>')+
+    (unused?'<p class="lbl" style="margin:0">'+L(unused)+' كلمة بدأت مراجعتها ولم تستعملها في جملة من كتابتك بعد. افتح «الاستعمال».</p>':"")+'</section>';
+  s+='<section class="panel sec"><div class="sec-h"><h2>الإعداد</h2></div><form id="vc-set" class="row" autocomplete="off" style="gap:8px;align-items:flex-end"><div class="fld"><label for="vc-nd">كلمات جديدة يومياً</label><input class="ltr" id="vc-nd" name="nd" type="number" inputmode="numeric" min="1" max="50" value="'+vNewPerDay()+'" style="max-width:100px"></div><button class="btn sm" type="submit">حفظ</button></form>'+
+    '<p class="lbl" style="margin:0">المراجعة تعرض الجملة والكلمة مخفية مع تعريفك، فتكتبها أنت ثم تقيّم: «نسيت» تعيدها اليوم مرة ثانية وغداً، و«صعب» و«جيد» و«سهل» تبعدها أكثر فأكثر. إن كانت عندك مهمة اسمها فيه «كلمات» أو «مفردات» أو «إنجليزي» تُنجز تلقائياً حين تنتهي مراجعة اليوم.</p></section>';
+  return s;
+}
+function vCardHTML(){
+  const Q=S.vc.q,id=Q.list[Q.i],x=id&&vGet(id.m,id.id);
+  if(!x){return '<section class="panel sec"><h2 style="margin:0">انتهت المراجعة</h2><p class="small" style="margin:0">'+(n=>"راجعت "+(n===1?"بطاقة واحدة":n===2?"بطاقتين":L(n)+(n<=10?" بطاقات":" بطاقة")))(Q.done)+(Q.miss?"، ونسيت منها "+L(Q.miss)+" فستعود غداً":"")+'.</p><button class="btn pri" data-act="vEnd">رجوع</button></section>'}
+  const isNew=vIsNew(x),left=Q.list.length-Q.i;
+  let s='<section class="panel sec vcard"><div class="sec-h"><span class="lbl">'+(isNew?"كلمة جديدة":"مراجعة")+' · باقي '+L(left)+'</span><button class="chip-link" data-act="vEnd">إيقاف</button></div>';
+  s+='<p class="vsent ltr" dir="ltr">'+(Q.shown?vFull(x):vCloze(x))+'</p>';
+  if(x.df)s+='<p class="vdef ltr" dir="ltr">'+esc(x.df)+'</p>';
+  if(!Q.shown){
+    s+='<form id="vq-form" autocomplete="off" class="f"><input id="vq-in" class="keep ltr" dir="ltr" name="a" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="type the word" value="'+esc(Q.typed||"")+'">'+
+      (Q.hint?'<span class="lbl ltr" dir="ltr">'+esc((x.f||x.w).slice(0,1))+'…  ('+L((vFind(x)||{t:x.w}).t.length)+' letters)</span>':"")+
+      '<div class="row" style="gap:8px"><button class="btn pri" type="submit">اكشف</button>'+(Q.hint?"":'<button class="btn sm" type="button" data-act="vHint">تلميح</button>')+'</div></form>';
+  }else{
+    const ok=Q.ok;
+    s+='<div class="vback"><div class="row" style="gap:10px;align-items:center"><b class="vword ltr" dir="ltr">'+esc(x.w)+'</b><button class="iconbtn" data-act="vSay" data-w="'+esc(x.w)+'" aria-label="النطق">🔊</button>'+
+      (Q.typed?'<span class="'+(ok?"vok":"vbad")+'">'+(ok?"✓ صحيح":"✗ كتبت: "+'<bdi class="ltr">'+esc(Q.typed)+'</bdi>')+'</span>':"")+'</div>'+
+      (x.co?'<p class="small ltr" dir="ltr" style="margin:0">'+esc(x.co)+'</p>':"")+(x.us?'<p class="lbl ltr" dir="ltr" style="margin:0">your sentence: '+esc(x.us)+'</p>':"")+(x.src?'<p class="lbl" style="margin:0">المصدر: '+esc(x.src)+'</p>':"")+'</div>';
+    const g=[[1,"نسيت"],[2,"صعب"],[3,"جيد"],[4,"سهل"]],sug=Q.typed?(ok?3:1):0;
+    s+='<div class="vgr">'+g.map(a=>'<button class="btn'+(a[0]===sug?" pri":"")+'" data-act="vGrade" data-g="'+a[0]+'">'+a[1]+'</button>').join("")+'</div>';
+  }
+  return s+'</section>';
+}
+function vListHTML(all){
+  const t=todayK(),rows=all.slice().sort((a,b)=>a.at<b.at?1:a.at>b.at?-1:(a.id<b.id?1:-1));
+  let s='<section class="sec"><input id="vc-q" class="keep search ltr" dir="ltr" type="search" placeholder="search" aria-label="بحث"><div id="vc-list" class="mlist">';
+  if(!rows.length)s+='<p class="muted small">لا كلمات بعد.</p>';
+  rows.forEach(x=>{const st=vIsNew(x)?"جديدة":x.due<=t?"للمراجعة اليوم":"المراجعة "+fShort(x.due);
+    s+='<div class="panel vrow" data-w="'+esc((x.w+" "+(x.df||"")+" "+(x.s||"")).toLowerCase())+'"><div class="row" style="justify-content:space-between;gap:8px"><b class="ltr" dir="ltr">'+esc(x.w)+'</b><span class="lbl">'+esc(st)+(x.lp?' · نُسيت '+L(x.lp):'')+(x.us?' · استعملتها':'')+'</span></div>'+
+      (x.df?'<div class="small ltr" dir="ltr">'+esc(x.df)+'</div>':"")+'<div class="lbl ltr" dir="ltr">'+vFull(x)+'</div>'+
+      '<div class="row" style="gap:8px"><button class="chip-link" data-act="vSay" data-w="'+esc(x.w)+'">🔊 النطق</button><button class="chip-link" data-act="vEdit" data-m="'+x.m+'" data-id="'+x.id+'">تعديل</button></div></div>'});
+  return s+'</div></section>';
+}
+function vWriteHTML(all){
+  const t=todayK(),wk=all.filter(x=>!x.us&&!vIsNew(x)).sort((a,b)=>a.fr<b.fr?-1:1),done=all.filter(x=>x.us).sort((a,b)=>a.ua<b.ua?1:-1).slice(0,15);
+  let s='<section class="panel sec"><div class="sec-h"><h2>استعمل كلماتك في كتابتك</h2></div><p class="lbl" style="margin:0">اكتب جملاً أو فقرة بالإنجليزية فيها كلمات من القائمة. عند الحفظ يتعرف البرنامج على الكلمات التي استعملتها (وصيغها مثل الجمع والماضي)، ويحفظ جملتك على بطاقتها.</p>'+
+    (wk.length?'<div class="vchips">'+wk.slice(0,40).map(x=>'<span class="nchip ltr" dir="ltr"'+(diffD(x.fr,t)>7?' style="border-color:var(--bad)"':"")+'>'+esc(x.w)+'</span>').join("")+'</div>'+(wk.some(x=>diffD(x.fr,t)>7)?'<p class="lbl" style="margin:0">المحاط بالأحمر مضى على بدء مراجعته أكثر من أسبوع.</p>':""):'<p class="small" style="margin:0">لا كلمات تنتظر الاستعمال.</p>')+
+    '<form id="vw-form" class="f" autocomplete="off"><textarea id="vw-t" class="keep ltr" dir="ltr" name="t" rows="5" maxlength="4000" placeholder="Write here…"></textarea><button class="btn pri" type="submit">حفظ وتحقق</button></form></section>';
+  if(done.length)s+='<section class="panel sec"><div class="sec-h"><h2>آخر ما استعملته</h2></div>'+done.map(x=>'<div class="small"><b class="ltr" dir="ltr">'+esc(x.w)+'</b> <span class="lbl">'+esc(fShort(x.ua))+'</span><div class="lbl ltr" dir="ltr">'+esc(x.us)+'</div></div>').join("")+'</section>';
+  return s;
+}
+const VTESTS={vst14:["اختبار حجم المفردات 14 ألف (من 140)",140,100],vst20:["اختبار حجم المفردات 20 ألف (من 100)",100,200],lex:["LexTALE (نسبة مئوية)",100,0]};
+function vSizeHTML(){
+  const T=(S.vocC&&Array.isArray(S.vocC.ts)?S.vocC.ts:[]).slice().sort((a,b)=>a.d<b.d?1:-1);
+  let s='<section class="panel sec"><div class="sec-h"><h2>قياس حجم المفردات</h2></div><p class="lbl" style="margin:0">سجّل نتيجة اختبار حجم المفردات أو LexTALE كل بضعة أشهر لترى هل يكبر مخزونك. الاختبار يقيس التعرّف على الكلمة المكتوبة فقط.</p>'+
+    '<form id="vt-form" class="f" autocomplete="off"><div class="fld"><label for="vt-k">الاختبار</label><select id="vt-k" name="k">'+Object.keys(VTESTS).map(k=>'<option value="'+k+'">'+esc(VTESTS[k][0])+'</option>').join("")+'</select></div>'+
+    '<div class="row" style="gap:8px;align-items:flex-end"><div class="fld"><label for="vt-v">النتيجة</label><input class="ltr" id="vt-v" name="v" type="number" inputmode="decimal" min="0" max="140" step="any" style="max-width:110px"></div><div class="fld"><label for="vt-d">اليوم</label><input class="ltr datein" id="vt-d" name="d" type="date" max="'+todayK()+'" value="'+todayK()+'"></div><button class="btn pri" type="submit">حفظ</button></div></form></section>';
+  if(T.length)s+='<section class="panel sec"><div class="sec-h"><h2>النتائج</h2></div>'+T.map((r,i)=>{const d=VTESTS[r.k]||["?",0,0];return '<div class="row" style="justify-content:space-between;gap:8px"><span class="small">'+esc(fShort(r.d))+' · '+esc(d[0].split(" (")[0])+'</span><b>'+L(num(r.v,1))+(d[2]?' <span class="lbl">≈ '+L(Math.round(r.v*d[2]).toLocaleString("en-US"))+' عائلة كلمات</span>':'%')+'</b><button class="chip-link" data-act="vtDel" data-i="'+esc(r.d+"|"+r.k+"|"+r.v)+'">حذف</button></div>'}).join("")+'</section>';
+  return s;
+}
+function vForm(m,id){
+  const x=m&&id?vGet(m,id):null;
+  openSheet('<h2>'+(x?"تعديل الكلمة":"إضافة كلمة")+'</h2><form class="f" id="vf-form" autocomplete="off">'+
+    '<div class="fld"><label for="vf-w">الكلمة</label><input class="ltr" dir="ltr" id="vf-w" name="w" maxlength="60" required autocapitalize="off" spellcheck="false" value="'+esc(x?x.w:"")+'"></div>'+
+    '<div class="fld"><label for="vf-s">الجملة التي قرأتها فيها</label><textarea class="ltr" dir="ltr" id="vf-s" name="s" rows="3" maxlength="600" required>'+esc(x?x.s:"")+'</textarea></div>'+
+    '<div class="fld"><label for="vf-f">صيغتها في الجملة (إن اختلفت، مثل الماضي أو الجمع)</label><input class="ltr" dir="ltr" id="vf-f" name="f" maxlength="60" autocapitalize="off" spellcheck="false" value="'+esc(x&&x.f||"")+'"></div>'+
+    '<div class="fld"><label for="vf-d">تعريفك القصير بالإنجليزية</label><input class="ltr" dir="ltr" id="vf-d" name="df" maxlength="200" value="'+esc(x&&x.df||"")+'"><span class="lbl">ابحث عنها في القاموس بنفسك واكتب المعنى بكلماتك: هذا يثبّتها أكثر من نسخ تعريف جاهز.</span></div>'+
+    '<div class="fld"><label for="vf-c">كلمات تأتي معها عادة (اختياري)</label><input class="ltr" dir="ltr" id="vf-c" name="co" maxlength="200" value="'+esc(x&&x.co||"")+'"></div>'+
+    '<div class="fld"><label for="vf-r">المصدر (اختياري)</label><input id="vf-r" name="src" maxlength="80" value="'+esc(x&&x.src||"")+'"></div>'+
+    '<p class="err" id="vf-err" hidden></p><div class="row" style="gap:8px"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button>'+
+    (x?'<button class="btn sm danger" type="button" data-act="vDel" data-m="'+m+'" data-id="'+id+'">حذف الكلمة</button>':"")+'</div></form>',fd=>{
+    const g=k=>String(fd.get(k)||"").trim(),w=g("w").replace(/\s+/g," "),o={w:w,s:g("s").replace(/\s+/g," "),f:g("f"),df:g("df"),co:g("co"),src:g("src")},er=$("#vf-err");
+    const bad=t=>{er.textContent=t;er.hidden=false};
+    if(!/[A-Za-z]/.test(w))return bad("اكتب الكلمة بالإنجليزية.");
+    if(!vFind(o))return bad(o.f?"لم أجد «"+o.f+"» ولا «"+w+"» في الجملة كما هي.":"لم أجد الكلمة في الجملة. اكتب صيغتها كما وردت في الخانة الثالثة.");
+    const dup=vWords().find(y=>vNorm(y.w)===vNorm(w)&&!(x&&y.id===id));if(dup&&!(x))return bad("الكلمة موجودة مسبقاً («"+dup.w+"»).");
+    ["f","df","co","src"].forEach(k=>{if(!o[k])delete o[k]});
+    if(x){["f","df","co","src"].forEach(k=>{if(!o[k])delete x[k]});Object.assign(x,o);saveV(m);S.vc.msg="حُفظت «"+w+"»."}
+    else{const k=todayK(),mm=vocM(k);if(!S.voc[mm])S.voc[mm]={d:mm,w:{}};S.voc[mm].w[uid()]=Object.assign(o,{at:k});saveV(mm);S.vc.msg="أُضيفت «"+w+"». تظهر في المراجعة حسب حد الكلمات الجديدة اليومي."}
+    closeSheet();render(true)});
+}
+
 function vNotes(){
   const n=S.nt.sel&&S.notes[S.nt.sel]?S.notes[S.nt.sel]:null,wide=isWide();
   let s='<section class="sec-h"><h2 style="font-family:var(--f-display);font-weight:500;font-size:22px">الأفكار والملاحظات</h2><button class="btn pri sm" data-act="ntNew">فكرة جديدة</button></section>';
@@ -4578,7 +4724,7 @@ function render(force){
   let h="";
   if(bannerMsg)h+='<div class="banner">'+esc(bannerMsg)+' <button class="chip-link" data-act="bannerX">إخفاء</button></div>';
   if(S.mode==="local"&&S.tab==="today")h+='<div class="banner">بياناتك محفوظة على هذا الجهاز فقط. لتزامنها مع أجهزتك الأخرى افتح الإعدادات من زر الترس.</div>';
-  h+=S.tab==="month"?vMonth():S.tab==="nutri"?vNut():S.tab==="gym"?vGym():S.tab==="notes"?vNotes():S.tab==="habits"?vHabits():S.tab==="goals"?vGoals():S.tab==="weight"?vWeight():S.tab==="memories"?vMem():vToday();
+  h+=S.tab==="month"?vMonth():S.tab==="nutri"?vNut():S.tab==="gym"?vGym():S.tab==="notes"?vNotes():S.tab==="habits"?vHabits():S.tab==="goals"?vGoals():S.tab==="weight"?vWeight():S.tab==="vocab"?vVocab():S.tab==="memories"?vMem():vToday();
   v.innerHTML=h;
   // read every chart's width first, then draw them all: alternating reads and writes forced a full layout per chart
   {const els=Array.from(v.querySelectorAll("[data-ch]")),ws=els.map(el=>Math.max(240,Math.floor(el.clientWidth)));els.forEach((el,i)=>{const f=CH[+el.dataset.ch];if(f)el.innerHTML=f(ws[i])})}
@@ -4779,7 +4925,7 @@ function openLog(g){
 /* ---------- export ---------- */
 function doExport(){
   const data=JSON.stringify({exported:new Date().toISOString(),habits:S.habits,groups:S.groups,days:S.days,goals:S.goals,notes:S.notes,wgoal:S.wgoal,ngroups:S.ngroups,ggroups:S.ggroups,todos:S.todos,gym:S.gym,wos:S.wos,nutri:S.nutri,nut:S.nut,
-    chal:S.chal,chalNo:S.chalNo,mdw:S.mdw,dfix:S.dfix,cmp:S.cmp,cmpS:S.cmpS,ui:S.ui,mon:S.mon,monx:S.monx,auto:S.auto},null,1);
+    chal:S.chal,chalNo:S.chalNo,mdw:S.mdw,dfix:S.dfix,cmp:S.cmp,cmpS:S.cmpS,ui:S.ui,mon:S.mon,monx:S.monx,auto:S.auto,voc:S.voc,vocC:S.vocC},null,1);
   try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download="daftar-backup-"+todayK()+".json";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}catch(e){}
   S.lastBackup=new Date().toISOString();saveConfig();render();
 }
@@ -4838,7 +4984,11 @@ async function applyImport(o){
   if(Array.isArray(o.cmp))o.cmp.forEach(c=>{const u=c&&String(c.uid||"");if(!/^[A-Za-z0-9]{20,64}$/.test(u)||(DB&&u===DB.uid)||S.cmp.some(x=>x.uid===u)||S.cmp.length>=4)return;S.cmp.push({uid:u,name:String(c.name||"صديق").slice(0,24)});frAdded=true});
   if(isO(o.cmpS)&&!S.cmpS)S.cmpS={g:o.cmpS.g!==false,gym:!!o.cmpS.gym,st:!!o.cmpS.st};
   if(isO(o.ui)&&!S.ui.pal&&!S.ui.thm&&!S.ui.tabs){S.ui={pal:o.ui.pal==="pink"?"pink":"",thm:o.ui.thm==="light"||o.ui.thm==="dark"?o.ui.thm:"",pts:o.ui.pts!==false};if(Array.isArray(o.ui.tabs))S.ui.tabs=o.ui.tabs.map(String);saveUiLocal();applyTheme();applyTabs()}
+  // vocabulary: words added only when missing here, size results added when new
+  if(isO(o.vocC)){if(!(+S.vocC.nd>0)&&+o.vocC.nd>0)S.vocC.nd=+o.vocC.nd;if(Array.isArray(o.vocC.ts)){S.vocC.ts=S.vocC.ts||[];const key=r=>r.d+"|"+r.k+"|"+r.v;const have=new Set(S.vocC.ts.map(key));o.vocC.ts.forEach(r=>{if(r&&/^\d{4}-\d{2}-\d{2}$/.test(r.d||"")&&VTESTS[r.k]&&Number.isFinite(+r.v)&&!have.has(key(r)))S.vocC.ts.push({d:r.d,k:r.k,v:+r.v})})}}
   ops.push({path:"app/config",data:cfgDoc()});
+  if(isO(o.voc))Object.keys(o.voc).forEach(m=>{const inc=o.voc[m];if(!/^\d{4}-\d{2}$/.test(m)||!isO(inc)||!isO(inc.w))return;if(!S.voc[m])S.voc[m]={d:m,w:{}};let add=false;
+    Object.keys(inc.w).forEach(id=>{const x=inc.w[id];if(S.voc[m].w[id]||!isO(x)||typeof x.w!=="string")return;S.voc[m].w[id]=clone(x);add=true});if(add)ops.push({path:"vocab/"+m,data:S.voc[m]})});
   if(isO(o.days))Object.keys(o.days).forEach(k=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!isO(o.days[k])||S.days[k])return;S.days[k]=Object.assign(clone(o.days[k]),{d:k});ops.push({path:"days/"+k,data:S.days[k]})});
   const addDocs=(inc,mine,col,ok)=>{if(!isO(inc))return;Object.keys(inc).forEach(id=>{if(mine[id]||!isO(inc[id])||(ok&&!ok(inc[id],id)))return;mine[id]=clone(inc[id]);ops.push({path:col+"/"+id,data:mine[id]})})};
   addDocs(o.goals,S.goals,"goals");
@@ -4862,6 +5012,19 @@ document.addEventListener("click",e=>{
     case "moreTog":{const nav=$("nav.tabs");if(matchMedia("(min-width:900px)").matches){const o=!nav.classList.contains("mopen");nav.classList.toggle("mopen",o);try{localStorage.setItem("dt-more",o?"1":"")}catch(er){}navMore();break}
       openSheet('<h2>المزيد</h2><div class="moregrid">'+MORE_T.map(t=>{const nb=$("#tab-"+t);return '<button class="morei'+(S.tab===t?" on":"")+'" data-act="moreGo" data-t="'+t+'">'+(nb?nb.innerHTML:t)+'</button>'}).join("")+'</div><div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div>');break}
     case "moreGo":closeSheet();S.tab=b.dataset.t;try{localStorage.setItem("dt-tab",S.tab)}catch(er){}render(true);window.scrollTo(0,0);break;
+    case "vView":S.vc.view=b.dataset.v;S.vc.msg="";S.vc.q=null;render(true);window.scrollTo(0,0);break;
+    case "vAdd":vForm();break;
+    case "vEdit":vForm(b.dataset.m,b.dataset.id);break;
+    case "vDel":{if(!confirmArm.vDel){confirmArm.vDel=1;b.textContent="اضغط مرة ثانية للحذف";setTimeout(()=>{delete confirmArm.vDel},3000);break}delete confirmArm.vDel;
+      const m=b.dataset.m,x=vGet(m,b.dataset.id);if(x){S.vc.msg="حُذفت «"+x.w+"».";delete S.voc[m].w[b.dataset.id];saveV(m)}closeSheet();render(true);break}
+    case "vSay":vSay(b.dataset.w);break;
+    case "vStart":{const q=vQueue();S.vc.q={list:q.due.concat(q.nw).map(x=>({m:x.m,id:x.id})),i:0,shown:false,typed:"",ok:false,hint:false,done:0,miss:0,re:{}};S.vc.msg="";render(true);window.scrollTo(0,0);break}
+    case "vHint":{const Q=S.vc.q,inp=$("#vq-in");if(!Q)break;Q.typed=inp?inp.value:"";Q.hint=true;render(true);const i2=$("#vq-in");if(i2)i2.focus();break}
+    case "vGrade":{const Q=S.vc.q,e0=Q&&Q.list[Q.i],x=e0&&vGet(e0.m,e0.id);if(!x)break;const g=+b.dataset.g;vGrade(x,g);saveV(e0.m);Q.done++;
+      if(g===1){Q.miss++;const kk=e0.m+"/"+e0.id;if(!Q.re[kk]){Q.re[kk]=1;Q.list.push(e0)}}
+      Q.i++;Q.shown=false;Q.typed="";Q.ok=false;Q.hint=false;vSyncHabit();render(true);const i3=$("#vq-in");if(i3)i3.focus();break}
+    case "vEnd":S.vc.q=null;render(true);break;
+    case "vtDel":{const key=b.dataset.i;if(S.vocC&&Array.isArray(S.vocC.ts)){S.vocC.ts=S.vocC.ts.filter(r=>r.d+"|"+r.k+"|"+r.v!==key);saveConfig()}render(true);break}
     case "tab":S.tab=b.dataset.t;try{localStorage.setItem("dt-tab",S.tab)}catch(er){}render(true);window.scrollTo(0,0);break;
     case "day":{let k=addD(S.cur,+b.dataset.n);if(k>todayK())k=todayK();S.cur=k;render();break}
     case "pick":{const k=b.dataset.k;if(k&&k<=todayK()){S.cur=k;render()}break}
@@ -5134,6 +5297,14 @@ document.addEventListener("submit",e=>{
   if(e.target.closest&&e.target.closest("#sheet"))return;
   lastKeep=0;
   if(e.target.id==="auth-form"){e.preventDefault();doAuth(S.authMode==="up"?"up":"in");return}
+  if(e.target.id==="vq-form"){e.preventDefault();const Q=S.vc.q,e0=Q&&Q.list[Q.i],x=e0&&vGet(e0.m,e0.id);if(!x)return;Q.typed=String(new FormData(e.target).get("a")||"").trim();Q.ok=vRight(x,Q.typed);Q.shown=true;clickForce=true;try{render(true)}finally{clickForce=false}return}
+  if(e.target.id==="vc-set"){e.preventDefault();const n=parseInt(new FormData(e.target).get("nd"),10);if(n>=1&&n<=50){S.vocC.nd=n;saveConfig();S.vc.msg="الحد الجديد: "+n+" كلمات جديدة يومياً."}clickForce=true;try{render(true)}finally{clickForce=false}return}
+  if(e.target.id==="vw-form"){e.preventDefault();const tx=String(new FormData(e.target).get("t")||"").trim();if(!tx)return;const t=todayK(),hit=[],ms=new Set();
+    vWords().forEach(x=>{if(x.us)return;const sn=vUsedIn(x,tx);if(!sn)return;const w=vGet(x.m,x.id);w.us=sn.slice(0,300);w.ua=t;hit.push(x.w);ms.add(x.m)});ms.forEach(saveV);
+    S.vc.msg=hit.length?"استعملت: "+hit.join("، "):"لم أجد في النص أياً من الكلمات التي لم تستعملها بعد.";clickForce=true;try{render(true)}finally{clickForce=false}return}
+  if(e.target.id==="vt-form"){e.preventDefault();const fd=new FormData(e.target),k=String(fd.get("k")),v=parseFloat(fd.get("v")),d=String(fd.get("d")||"");const T=VTESTS[k];
+    if(!T||!Number.isFinite(v)||v<0||v>T[1]||!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>todayK()){S.vc.msg=T?"النتيجة من 0 إلى "+T[1]+".":"اختر الاختبار.";}
+    else{if(!Array.isArray(S.vocC.ts))S.vocC.ts=[];S.vocC.ts.push({d:d,k:k,v:v});saveConfig();S.vc.msg="حُفظت النتيجة."}clickForce=true;try{render(true)}finally{clickForce=false}return}
   if(e.target.id==="setup-form"){e.preventDefault();const c=parseCfg($("#su-cfg").value);
     if(!c){S.setupErr="لم أجد apiKey و projectId و appId في النص. انسخ الكتلة كاملة.";render(true);return}
     try{localStorage.setItem("dt-fbcfg",JSON.stringify(c))}catch(er){}location.reload();return}
@@ -5201,7 +5372,7 @@ document.addEventListener("change",e=>{
   if(e.target.id==="mon-file"){const f=e.target.files&&e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const p=monParse(String(r.result||""));MON_IMP=monImportPlan(p);openSheet(monImportHTML(MON_IMP),null)};r.readAsText(f);e.target.value="";return}
   if(e.target.id==="imp-file"){const f=e.target.files&&e.target.files[0];if(!f)return;const r=new FileReader();
     r.onload=()=>{let o=null;try{o=JSON.parse(r.result)}catch(er){}
-      if(!o||typeof o!=="object"||!(o.days||o.habits||o.habitPatch||o.notes||o.gym||o.wos||o.todos||o.goals||o.nutri||o.nut||o.chal||o.dfix||o.mon||o.monx)){const er=$("#imp-err");if(er){er.textContent="هذا الملف ليس نسخة احتياطية من دفتر التطور.";er.hidden=false}return}
+      if(!o||typeof o!=="object"||!(o.days||o.habits||o.habitPatch||o.notes||o.gym||o.wos||o.todos||o.goals||o.nutri||o.nut||o.chal||o.dfix||o.mon||o.monx||o.voc)){const er=$("#imp-err");if(er){er.textContent="هذا الملف ليس نسخة احتياطية من دفتر التطور.";er.hidden=false}return}
       IMP=o;card.innerHTML=importSummary(o)};r.readAsText(f);return}
   if(e.target.name==="kind"&&e.target.closest("#habit-form")){const bx=$("#hf-qbox");if(bx)bx.hidden=e.target.value!=="q";return}
   if(e.target.name==="fr"&&e.target.closest("#habit-form")){const v=e.target.value;$("#hf-daysbox").hidden=v!=="days";$("#hf-wkbox").hidden=v!=="wk";$("#hf-flbox").hidden=v!=="fl";return}
@@ -5213,6 +5384,7 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("input",e=>{
   const id=e.target.id;
+  if(id==="vc-q"){const q=e.target.value.trim().toLowerCase();document.querySelectorAll("#vc-list .vrow").forEach(r=>{r.hidden=!!q&&!r.dataset.w.includes(q)});return}
   if(id==="td-range"){const v=+e.target.value;setHappy(S.cur,v);lastKeep=Date.now();e.target.classList.remove("unset");const l=$("#td-val");if(l)l.innerHTML=hLabel(v);return}
   if(id==="me-range"){setHappy(S.mem.sel,+e.target.value);lastKeep=Date.now();syncMemEditor();drawMemChart();drawMemList();return}
   if(id==="me-num"){const raw=e.target.value;if(raw===""){setHappy(S.mem.sel,null)}else{const v=parseFloat(raw);if(!Number.isFinite(v)||v<-100||v>100)return;setHappy(S.mem.sel,v)}lastKeep=Date.now();syncMemEditor();drawMemChart();drawMemList();return}
