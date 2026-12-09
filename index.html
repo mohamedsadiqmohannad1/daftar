@@ -2120,7 +2120,7 @@ const wKeys=()=>Object.keys(S.days).filter(k=>k<=todayK()&&Number.isFinite(S.day
 // a day marked «يوم تخريب» left the plan with intake unknown: its food stays out of every intake average and of the burn
 // calibration, and weigh-ins on the BUST_DAYS days after it (water and food still in the body) stay out of averages, trends
 // and calibration; they are still shown and kept
-const BUST_DAYS=3;
+const BUST_DAYS=1;
 const isBust=k=>{const d=S.nutri[k];return !!(d&&d.st==="bust")};
 const nOut=d=>!!d&&(d.st==="part"||d.st==="bust");
 const wSpike=k=>{for(let i=1;i<=BUST_DAYS;i++){const b=addD(k,-i);if(isBust(b))return b}return null};
