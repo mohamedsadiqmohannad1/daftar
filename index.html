@@ -1019,7 +1019,7 @@ function queueWrite(path,data){
 // never replaced. Per-day task values, each frozen week and each custom food, recipe and saved meal are separate fields.
 const BASE=new Map(),DEL={del:1};
 // which maps are compared key by key (a nested object = go one level further); everything else is written as one field
-const DEPTH={"app/config":{monx:{},mon:{},dfix:{},nut:{foods:{},recipes:{},meals:{},units:{}},gym:{xn:{}},ui:{},voc:{}},days:{h:{},xh:{}},vocab:{w:{}}};
+const DEPTH={"app/config":{monx:{},mon:{},dfix:{},nut:{foods:{},recipes:{},meals:{},units:{}},gym:{xn:{},pn:{}},ui:{},voc:{}},days:{h:{},xh:{}},vocab:{w:{}}};
 const isObj=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
 const stab=x=>JSON.stringify(x,(k,v)=>isObj(v)?Object.keys(v).sort().reduce((o,kk)=>{o[kk]=v[kk];return o},{}):v);
 function seenDoc(p,d){if(d==null)BASE.delete(p);else BASE.set(p,JSON.stringify(d))}
@@ -2459,7 +2459,7 @@ function ntHandoff(){
 }
 const ntCovers=sid=>{const x=NTQ.find(q=>q.s===sid);return !!(x&&(x.q||NT_PEND[sid]))};
 function ntRest(){ntCancel("r");if(!TMR||!ntOn())return;
-  ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة.")}
+  ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",(TMR.n?TMR.n+"\n":"")+(TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة."))}
 // cardio: every work/rest boundary from `from` (phase index) on; open-ended blocks are scheduled in chunks
 const NT_CD_CHUNK=20;
 function ntCardio(e,st,from){
@@ -2482,7 +2482,7 @@ const ntcSave=()=>{try{localStorage.setItem("dt-ntc",JSON.stringify(NTC))}catch(
 function ntCardioStart(e,st){ntCancel("c");NTC=null;NTS=bqOn()?{run:st.run,n:0,ok:0,bad:0,err:""}:null;const up=ntCardio(e,st,0);if(up){NTC={run:st.run,upto:up};ntcSave()}}
 function ntCardioStop(runs){ntCancel("c",NOLBL()?[]:(runs||[]).filter(Boolean).map(r=>ntGrp("c"+r)));NTC=null;ntcSave()}
 const woRuns=w=>{const o=[];((w&&w.ex)||[]).forEach(x=>(x.sets||[]).forEach(q=>{if(q.run)o.push(q.run)}));return o};
-function startRest(sec,nx){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);saveTmr();ntRest();tickRest()}
+function startRest(sec,nx,pn){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);if(pn)TMR.n=String(pn);saveTmr();ntRest();tickRest()}
 function stopRest(){const had=!!TMR;TMR=null;saveTmr();if(had)ntCancel("r");tickRest()}
 function tickRest(){
   const el=$("#rest");if(!el)return;
@@ -2494,7 +2494,7 @@ function tickRest(){
   el.hidden=false;document.body.classList.add("resting");if(el.offsetHeight)document.documentElement.style.setProperty("--resth",el.offsetHeight+"px");
   el.querySelector(".rt-t").textContent=left>0?fmtS(left):"0:00";
   el.querySelector(".rt-l").textContent=TMR.l?(left>0?"انتقال":"ابدأ الآن"):(left>0?"راحة":"انتهت الراحة");
-  const nxe=el.querySelector(".rt-nx");if(nxe){nxe.hidden=!TMR.l;const h2=TMR.l?'التالي: <bdi>'+esc(TMR.l)+'</bdi>':"";if(nxe.innerHTML!==h2)nxe.innerHTML=h2}document.body.classList.toggle("rest-tx",!!TMR.l);
+  const nxe=el.querySelector(".rt-nx");if(nxe){nxe.hidden=!(TMR.l||TMR.n);const h2=[TMR.n?'<bdi>'+esc(TMR.n)+'</bdi>':"",TMR.l?'التالي: <bdi>'+esc(TMR.l)+'</bdi>':""].filter(Boolean).join(" · ");if(nxe.innerHTML!==h2)nxe.innerHTML=h2}document.body.classList.toggle("rest-tx",!!(TMR.l||TMR.n));
   el.classList.toggle("over",left<=0);
   el.querySelector(".rt-b i").style.width=Math.max(0,Math.min(100,left*1000/TMR.total*100))+"%";
 }
@@ -2548,7 +2548,7 @@ const wrv=(e,s)=>exKind(e)==="time"||exKind(e)==="cardio"?0:(+s.w||0)*(+s.r||0);
 const e1t=(e,s)=>exKind(e)==="time"||exKind(e)==="cardio"?0:e1rm(s.w,s.r);
 function setVal(e,q){if(!q)return "—";const k=exKind(e);if(k==="cardio")return cdTxt(q);return k==="time"?fmtS(+q.r||0)+(+q.w>0?" · "+num(+q.w,2)+" كغم":""):k==="bw"?"× "+(+q.r||0):num(+q.w||0,2)+" × "+(+q.r||0)}
 function afterSet(w,ex,ei){unlockAudio();sndSet();const allD=ex.sets.every(q=>q.done),tx=allD?exTx(ex):0;
-  if(tx>0){const nx=nextEx(w,ei);if(nx)startRest(tx,nx.name);else stopRest()}else startRest(+ex.rest||S.gym.rest)}
+  {const pn=exPn(ex.eid);if(tx>0){const nx=nextEx(w,ei);if(nx)startRest(tx,nx.name,pn);else stopRest()}else startRest(+ex.rest||S.gym.rest,"",pn)}}
 let CD_N=0; // seconds left of the countdown last shown, for its beeps
 setInterval(()=>{const w=activeWo();if(!w)return;let cd=0;w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run&&q.run>Date.now())cd=Math.ceil((q.run-Date.now())/1000)}));
   if(cd!==CD_N){if(cd>0)tones(SND[sndKey()].tick);else if(CD_N>0)sndSet();CD_N=cd}
@@ -2622,6 +2622,8 @@ const sndKey=()=>SND[S.gym.snd]?S.gym.snd:"strong";
 const sndSet=()=>tones(SND[sndKey()].set);
 const sndFinish=()=>tones([[523,0,.16,.3],[659,.13,.16,.3],[784,.26,.16,.3],[1047,.39,.35,.32]]);
 const exNote=eid=>(S.gym.xn&&S.gym.xn[eid])||"";
+const exPn=eid=>(S.gym.pn&&S.gym.pn[eid])||"";
+function setExPn(eid,txt){if(!S.gym.pn)S.gym.pn={};txt=String(txt||"").trim().slice(0,80);if(txt)S.gym.pn[eid]=txt;else delete S.gym.pn[eid];saveConfig()}
 function setExNote(eid,txt){if(!S.gym.xn)S.gym.xn={};if(txt.trim())S.gym.xn[eid]=txt;else delete S.gym.xn[eid];saveConfig()}
 const gymWk=()=>+S.gym.wk>0?+S.gym.wk:5;
 function woDaysByWeek(){ // week start -> set of training days
@@ -2817,6 +2819,7 @@ function woView(w){
       (showN?'<label class="sw-note"><input id="xn-'+e.eid+'" class="keep" maxlength="160" value="'+esc(nt)+'" placeholder="ملاحظة ثابتة لهذا التمرين"><span class="sw-pin">'+IC_PIN+'</span></label>':"")+cdHTML(w,e,ei,prev)+'</section>';return}
     s+='<section class="sw-ex"><div class="sw-exh"><button class="sw-exn" data-act="exHist" data-eid="'+e.eid+'" data-n="'+esc(e.name)+'">'+esc(e.name)+'</button><button class="sw-dots sm" data-act="exMenu" data-e="'+ei+'" aria-label="خيارات التمرين">'+IC_DOTS+'</button></div>'+
       (showN?'<label class="sw-note"><input id="xn-'+e.eid+'" class="keep" maxlength="160" value="'+esc(nt)+'" placeholder="ملاحظة ثابتة لهذا التمرين"><span class="sw-pin">'+IC_PIN+'</span></label>':"")+
+      (exPn(e.eid)?'<div class="lbl sw-pn" style="margin:2px 0 4px">في إشعار الراحة: <bdi>'+esc(exPn(e.eid))+'</bdi></div>':"")+
       (sg&&e.sets.some(x=>!x.done)?'<div class="sw-sug"><b>اقتراح اليوم</b> '+sugText(sg)+sugNums(sg,prev,e)+'</div>':"")+
       '<div class="sw-tbl"><div class="sw-r sw-hd"><span>الجولة</span><span>السابق</span><span>'+(exKind(e)==="time"?"الوقت":"العدات")+'</span><span>'+(exKind(e)==="bw"?"":"كغم")+'</span><span>'+(exKind(e)==="time"?"":ICON.check)+'</span></div>'+
       e.sets.map((st,si)=>{const p=prev&&prev[si],ids="ws-"+ei+"-"+si,q=sg&&sg.sets[si],pl=lastSet(prev,si),ph=pl?{w:pl.w,r:pl.r}:(q||null);
@@ -2886,6 +2889,9 @@ function exMenuHTML(w,ei){
     (ei>0?'<button class="btn" data-act="exUp" data-e="'+ei+'" data-n="-1">تحريك للأعلى</button>':"")+
     (ei<w.ex.length-1?'<button class="btn" data-act="exUp" data-e="'+ei+'" data-n="1">تحريك للأسفل</button>':"")+
     '<button class="btn" data-act="restNow" data-e="'+ei+'">بدء مؤقت الراحة ('+fmtS(+e.rest||S.gym.rest)+')</button>'+
+    '<button class="btn" data-act="exFull" data-e="'+ei+'">تعديل التمرين بالكامل</button>'+
+    (isCd(e)?"":'<button class="btn" data-act="exRestSet" data-e="'+ei+'">مؤقت الراحة لهذا التمرين</button>')+
+    (isCd(e)?"":'<button class="btn" data-act="exPnSet" data-e="'+ei+'">'+(exPn(e.eid)?"تعديل ملاحظة الإشعار":"ملاحظة في إشعار الراحة")+'</button>')+
     (e.sets.length>1?'<button class="btn" data-act="setDel" data-e="'+ei+'">حذف آخر جولة</button>':"")+
     '<button class="btn danger" data-act="exRm" data-e="'+ei+'">إزالة التمرين'+(w.ntpl?' من هذه الجلسة':'')+'</button>'+
     '<button class="btn" data-act="closeSheet">إغلاق</button></div>';
@@ -2933,7 +2939,7 @@ function openWg(g){
     saveConfig();closeSheet();render();
   });
 }
-function openExForm(g,e){
+function openExForm(g,e,hook){
   const i=e?g.ex.indexOf(e):-1;
   openSheet('<h2>'+(e?"تعديل التمرين":"تمرين جديد في "+esc(g.name))+'</h2><form class="f" id="ex-form"><div class="fld"><label for="ex-name">اسم التمرين</label><input id="ex-name" name="name" maxlength="60" required value="'+esc(e?e.name:"")+'" placeholder="مثال: سكوات"></div>'+
     '<div class="fld"><label for="ex-k">نوع التمرين</label><select id="ex-k" name="k" class="sel">'+Object.keys(KIND_TXT).map(k=>'<option value="'+k+'"'+(((e&&e.k)||"")===k?" selected":"")+'>'+KIND_TXT[k]+'</option>').join("")+'</select><span class="lbl ncd">بالوقت: بجانب كل جولة زر تشغيل بدل علامة الصح، تضغطه للبدء ومرة ثانية للإيقاف فيُكتب الوقت. وزن الجسم: بلا خانة كيلوغرام.</span></div>'+
@@ -2953,7 +2959,8 @@ function openExForm(g,e){
     (!e&&S.gym.groups.length>1?'<label class="chk"><input type="checkbox" name="all"> أضفه لكل المجموعات ('+S.gym.groups.length+')</label>':"")+
     '<div class="fld"><label for="ex-note">ملاحظة ثابتة (اختياري)</label><input id="ex-note" name="note" maxlength="160" value="'+esc(e?exNote(e.id):"")+'" placeholder="مثال: المقعد على الرقم 4، قبضة واسعة"><span class="lbl">تظهر لك تحت التمرين في كل جلسة.</span></div>'+
     '<p class="err" id="ex-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div>'+
-    (e?'<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button class="btn sm" type="button" data-act="exMove" data-g="'+g.id+'" data-id="'+e.id+'" data-n="-1"'+(i<=0?" disabled":"")+'>نقل للأعلى</button><button class="btn sm" type="button" data-act="exMove" data-g="'+g.id+'" data-id="'+e.id+'" data-n="1"'+(i>=g.ex.length-1?" disabled":"")+'>نقل للأسفل</button><button class="btn sm danger" type="button" data-act="exDel" data-g="'+g.id+'" data-id="'+e.id+'">حذف التمرين</button></div>':"")+'</form>',fd=>{
+    (hook&&hook.note?'<p class="lbl" style="margin:0">'+hook.note+'</p>':"")+
+    (e&&!hook?'<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button class="btn sm" type="button" data-act="exMove" data-g="'+g.id+'" data-id="'+e.id+'" data-n="-1"'+(i<=0?" disabled":"")+'>نقل للأعلى</button><button class="btn sm" type="button" data-act="exMove" data-g="'+g.id+'" data-id="'+e.id+'" data-n="1"'+(i>=g.ex.length-1?" disabled":"")+'>نقل للأسفل</button><button class="btn sm danger" type="button" data-act="exDel" data-g="'+g.id+'" data-id="'+e.id+'">حذف التمرين</button></div>':"")+'</form>',fd=>{
     const name=String(fd.get("name")||"").trim(),sets=parseInt(fd.get("sets"),10),rr=String(fd.get("rest")||""),rest=rr===""?null:parseInt(rr,10),err=$("#ex-err");
     if(!name){err.textContent="اكتب اسم التمرين.";err.hidden=false;return}
     if(!Number.isFinite(sets)||sets<1||sets>20){err.textContent="عدد الجولات من 1 إلى 20.";err.hidden=false;return}
@@ -2969,6 +2976,7 @@ function openExForm(g,e){
       if(!(cw>=5&&cw<=3600)){err.textContent="مدة الدورة من 5 إلى 3600 ثانية.";err.hidden=false;return}
       if(!(cr>=0&&cr<=1800)){err.textContent="دورة الاستراحة من 0 إلى 1800 ثانية.";err.hidden=false;return}
       if(!(cn>=0&&cn<=200)){err.textContent="عدد الدورات من 1 إلى 200، أو اتركه فارغاً.";err.hidden=false;return}}
+    if(hook&&hook.check){const m=hook.check(kk0);if(m){err.textContent=m;err.hidden=false;return}}
     let eid;const oldNm=cur?cur.name:"";
     if(cur){cur.name=name;cur.sets=sets;if(rest)cur.rest=rest;else delete cur.rest;eid=cur.id}else{const ne={id:uid(),name:name,sets:sets};if(rest)ne.rest=rest;gg.ex.push(ne);eid=ne.id}
     const tgt=gg.ex.find(x=>x.id===eid);if(tgt){const kk=String(fd.get("k")||"");if(KIND_TXT[kk]!==undefined&&kk)tgt.k=kk;else delete tgt.k;tgt.lo=lo;tgt.hi=hi;tgt.step=step;if(tx>0)tgt.tx=tx;else delete tgt.tx;
@@ -2976,9 +2984,16 @@ function openExForm(g,e){
       if(!cur)exPlace(gg,tgt);
       if(cur&&isC&&cur.k==="cardio")cdSpread(tgt,oldNm);
       if(!cur&&fd.get("all"))S.gym.groups.forEach(g2=>{if(g2===gg)return;const cp=JSON.parse(JSON.stringify(tgt));cp.id=uid();g2.ex.push(cp);exPlace(g2,cp);if(note.trim())setExNote(cp.id,note)})}
-    setExNote(eid,note);saveConfig();closeSheet();render();
+    setExNote(eid,note);if(hook&&hook.done)hook.done(gg.ex.find(x=>x.id===eid));saveConfig();closeSheet();render();
   });
 }
+// the running session follows its template's edit: name, type, rest, sets (adds empty ones, removes only undone ones), cardio settings
+function woApplyDef(w,ei,d){const e=w.ex[ei];if(!e||!d)return;const wasC=e.k==="cardio",nowC=d.k==="cardio";
+  e.name=d.name;e.k=d.k||"";e.rest=+d.rest||null;["cw","cr","cn","cm"].forEach(k=>delete e[k]);
+  if(nowC){if(!wasC)e.sets=[{w:"",r:"",done:false}];Object.assign(e,cdCopy(d))}
+  else{if(wasC)e.sets=[];const n=Math.max(1,+d.sets||3),dn=e.sets.filter(q=>q.done).length;
+    while(e.sets.length<n)e.sets.push({w:"",r:"",done:false});
+    while(e.sets.length>Math.max(n,dn)){const i=e.sets.map(q=>!!q.done).lastIndexOf(false);if(i<0)break;e.sets.splice(i,1)}}}
 function openGymSet(){
   openSheet('<h2>إعدادات الجم</h2><form class="f" id="gs-form"><div class="fld"><label for="gs-rest">مدة الراحة الافتراضية بالثواني</label><input class="ltr" id="gs-rest" name="rest" type="number" inputmode="numeric" min="10" max="900" step="5" value="'+S.gym.rest+'" style="max-width:140px"></div>'+
     '<div class="fld"><label for="gs-tx">مؤقت الانتقال بين التمارين بالثواني</label><input class="ltr" id="gs-tx" name="tx" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(+S.gym.tx>0?+S.gym.tx:"")+'" placeholder="غير مفعّل" style="max-width:140px"><span class="lbl">يبدأ لوحده بعد آخر جولة من كل تمرين بدل مؤقت الراحة، ويعرض اسم التمرين التالي. اتركه فارغاً لتبقى الراحة العادية. تقدر تحدد مدة خاصة لكل تمرين من صفحة تعديله.</span></div>'+
@@ -4970,7 +4985,8 @@ async function applyImport(o){
   if(Array.isArray(o.ggroups))addById(S.ggroups,o.ggroups);
   if(Array.isArray(o.ngroups))addById(S.ngroups,o.ngroups);
   if(o.gym&&Array.isArray(o.gym.groups)){addById(S.gym.groups,o.gym.groups);if(+o.gym.rest>0&&S.gym.rest===90)S.gym.rest=+o.gym.rest;
-    if(isO(o.gym.xn)){S.gym.xn=S.gym.xn||{};Object.keys(o.gym.xn).forEach(id=>{if(S.gym.xn[id]===undefined)S.gym.xn[id]=o.gym.xn[id]})}}
+    if(isO(o.gym.xn)){S.gym.xn=S.gym.xn||{};Object.keys(o.gym.xn).forEach(id=>{if(S.gym.xn[id]===undefined)S.gym.xn[id]=o.gym.xn[id]})}
+    if(isO(o.gym.pn)){S.gym.pn=S.gym.pn||{};Object.keys(o.gym.pn).forEach(id=>{if(S.gym.pn[id]===undefined)S.gym.pn[id]=o.gym.pn[id]})}}
   if(isO(o.nut)){const N=NUT(),inc=clone(o.nut);["foods","recipes","meals","units"].forEach(k=>{if(isO(inc[k]))Object.keys(inc[k]).forEach(id=>{if(!N[k][id])N[k][id]=inc[k][id]})});
     if(!nProf()&&inc.prof)["prof","rate","pkg","fpct","tmode","gmet"].forEach(k=>{if(inc[k]!==undefined)N[k]=inc[k]})}
   // challenges, finished weeks, friends and the look: added only when missing here
@@ -5071,11 +5087,38 @@ document.addEventListener("click",e=>{
         if(st.w===""||exKind(ex)==="bw")st.w="0";
         st.done=true;st.t=Date.now();if(!hasRir(st))st.rir=TR();unlockAudio();sndSet();
         const allD=ex.sets.every(q=>q.done),tx=allD?exTx(ex):0;
-        if(tx>0){const nx=nextEx(w,ei);if(nx)startRest(tx,nx.name);else stopRest()}else startRest(+ex.rest||S.gym.rest)}else{st.done=false;delete st.t}
+        {const pn=exPn(ex.eid);if(tx>0){const nx=nextEx(w,ei);if(nx)startRest(tx,nx.name,pn);else stopRest()}else startRest(+ex.rest||S.gym.rest,"",pn)}}else{st.done=false;delete st.t}
       saveWo(w.id);render();break}
     case "setAdd":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex){ex.sets.push({w:"",r:"",done:false});saveWo(w.id);tplSync(w);render()}break}
     case "setDel":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];if(ex&&ex.sets.length>1){ex.sets.pop();saveWo(w.id);tplSync(w);closeSheet();render()}break}
-    case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest);closeSheet();render();break}
+    // this exercise only: rest between its sets and the transition after its last set, in this session and in its day's template
+    case "exFull":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei];if(!e)break;
+      if(e.sets.some(q=>q.run)){closeSheet();showBanner("أوقف مؤقت هذا التمرين أولاً، ثم عدّله.");break}
+      const d=exDef(e.eid),g=exGrp(e.eid);if(!d||!g){closeSheet();showBanner("هذا التمرين لم يعد في أي قالب، فلا يمكن تعديله من هنا.");break}
+      openExForm(g,d,{note:"يتغير التمرين في هذه الجلسة وفي قالب «"+esc(g.name)+"». الجولات المنجزة تبقى كما هي.",
+        check:kk=>{const w2=activeWo(),e2=w2&&w2.ex[ei];if(!e2)return "";return (kk==="cardio")!==isCd(e2)&&e2.sets.some(q=>q.done)?"أنجزت جولات في هذا التمرين، فلا يمكن تحويله من الكارديو أو إليه الآن. أضف تمريناً جديداً بالنوع الآخر.":""},
+        done:t=>{const w2=activeWo();if(w2&&w2.ex[ei]&&w2.ex[ei].eid===t.id){woApplyDef(w2,ei,t);saveWo(w2.id)}}});break}
+    case "exPnSet":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei];if(!e||isCd(e))break;const eid=e.eid,cur=exPn(eid);
+      openSheet('<h2>ملاحظة الإشعار: '+esc(e.name)+'</h2><form class="f" id="xp-form" autocomplete="off">'+
+        '<div class="fld"><label for="xp-n">النص</label><input id="xp-n" name="n" maxlength="80" value="'+esc(cur)+'" placeholder="مثال: اغسل إيدك"><span class="lbl">يظهر في أول سطر من إشعار انتهاء الراحة بعد كل جولة من هذا التمرين، وفي شريط الراحة. فارغ يعني بلا ملاحظة.</span></div>'+
+        '<div class="row" style="gap:8px"><button class="btn sm" type="button" data-act="xpFill" data-v="اغسل إيدك">اغسل إيدك</button></div>'+
+        '<p class="lbl" style="margin:0">ثابتة لهذا التمرين في كل الجلسات القادمة، ولا تتغير بقية التمارين.</p>'+
+        '<div class="row" style="gap:8px"><button class="btn pri" type="submit">حفظ</button>'+(cur?'<button class="btn danger" type="button" data-act="xpClr">حذف الملاحظة</button>':"")+'<button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
+        setExPn(eid,fd.get("n"));closeSheet();render()});break}
+    case "xpFill":{const f=$("#xp-n");if(f){f.value=b.dataset.v;f.focus()}break}
+    case "xpClr":{const f=$("#xp-n");if(f){f.value="";const fm=$("#xp-form");if(fm)fm.requestSubmit()}break}
+    case "exRestSet":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei];if(!e||isCd(e))break;const d=exDef(e.eid),g=exGrp(e.eid),txD=g&&+g.tx>0?+g.tx:+S.gym.tx;
+      openSheet('<h2>مؤقت الراحة: '+esc(e.name)+'</h2><form class="f" id="xr-form" autocomplete="off">'+
+        '<div class="fld"><label for="xr-r">الراحة بين جولاته (ثانية)</label><input class="ltr" id="xr-r" name="r" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(+e.rest>0?+e.rest:"")+'" placeholder="'+S.gym.rest+'" style="max-width:160px"><span class="lbl">فارغ يعني المدة العامة ('+L(S.gym.rest)+' ثانية).</span></div>'+
+        '<div class="fld"><label for="xr-t">الانتقال بعد آخر جولة (ثانية)</label><input class="ltr" id="xr-t" name="t" type="number" inputmode="numeric" min="0" max="900" step="5" value="'+(d&&+d.tx>0?+d.tx:"")+'" placeholder="'+(txD>0?txD:"غير مفعّل")+'" style="max-width:160px"><span class="lbl">'+(txD>0?"فارغ يعني "+(g&&+g.tx>0?"مدة اليوم":"المدة العامة")+" ("+L(txD)+" ثانية).":"فارغ يعني راحة عادية بعد آخر جولة.")+'</span></div>'+
+        '<p class="lbl" style="margin:0">يتغير هذا التمرين فقط، في هذه الجلسة وفي قالب يومه للجلسات القادمة.</p><p class="err" id="xr-err" hidden></p>'+
+        '<div class="row" style="gap:8px"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
+        const rd=k=>{const v=String(fd.get(k)||"").trim();return v===""?0:parseInt(v,10)},r=rd("r"),t=rd("t");
+        if(!Number.isFinite(r)||!Number.isFinite(t)||r<0||t<0||r>900||t>900){const er=$("#xr-err");er.textContent="المدة من 0 إلى 900 ثانية.";er.hidden=false;return}
+        const w2=activeWo(),e2=w2&&w2.ex[ei];if(!e2){closeSheet();return}
+        e2.rest=r>0?r:null;const d2=exDef(e2.eid);if(d2){if(r>0)d2.rest=r;else delete d2.rest;if(t>0)d2.tx=t;else delete d2.tx;saveConfig()}
+        saveWo(w2.id);closeSheet();render(true)});break}
+    case "restNow":{const w=activeWo(),ex=w&&w.ex[+b.dataset.e];unlockAudio();startRest(ex&&+ex.rest||S.gym.rest,"",ex&&exPn(ex.eid));closeSheet();render();break}
     case "bqSnd":{const m=$("#gs-bqmsg"),km=/api\.day\.app\/([A-Za-z0-9]{8,64})/.exec(pcClean(($("#gs-bqk")||{}).value)),bp=bqParse(($("#gs-bqt")||{}).value,($("#gs-bqu")||{}).value);
       if(!km||!bp.tok){if(m)m.textContent="ضع رابط Bark ورمز QStash أولاً.";break}
       const c={snd:($("#gs-bqs")||{}).value,call:!!($('#gs-form [name=bqc]')||{}).checked};
