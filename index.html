@@ -2762,6 +2762,7 @@ function countBars(weeks,vals,target,label){
     return s+'</svg>'});
 }
 S.glog={g:""};
+const woTot=w=>Math.max(0,(new Date(w.end)-new Date(w.start))/1000);
 function vGymLog(){
   const all=doneWos(),gids=[...new Set(all.map(w=>w.gid))],sel=gids.includes(S.glog.g)?S.glog.g:"",list=sel?all.filter(w=>w.gid===sel):all;
   let s='<section class="sec-h"><h2 class="dsp">سجل الجلسات</h2><button class="btn sm" data-act="gview" data-v="">رجوع</button></section>';
@@ -2770,11 +2771,11 @@ function vGymLog(){
     return '<button class="nchip'+(sel===id?" on":"")+'" data-act="glogG" data-g="'+esc(id)+'" style="--gc:'+gColorId(id)+'"><i class="lgsq" style="background:'+gColorId(id)+'"></i><bdi>'+esc(nm)+'</bdi> <span class="num">'+n+'</span></button>'}).join("")+'</div>';
   const months=[];list.forEach(w=>{const m=w.date.slice(0,7);let g=months[months.length-1];if(!g||g.m!==m){g={m:m,ws:[]};months.push(g)}g.ws.push(w)});
   s+=months.map(g=>{const vol=g.ws.reduce((a,w)=>a+woVol(w),0),sets=g.ws.reduce((a,w)=>a+woSets(w),0),[yy,mm]=g.m.split("-");
-    return '<section class="sec"><div class="sec-h"><h2 class="num">'+(+mm)+'/'+yy+'</h2><span class="lbl">'+g.ws.length+' '+(g.ws.length===1?"جلسة":"جلسات")+' · '+sets+' جولة · '+L(num(vol/1000,1))+' طن</span></div><div class="glist">'+
+    return '<section class="sec"><div class="sec-h"><h2 class="num">'+(+mm)+'/'+yy+'</h2><span class="lbl">'+g.ws.length+' '+(g.ws.length===1?"جلسة":"جلسات")+' · '+sets+' جولة · '+L(num(vol/1000,1))+' طن · '+fmtDur(g.ws.reduce((a,w)=>a+woTot(w),0))+'</span></div><div class="glist">'+
       g.ws.map(w=>{const d=parse(w.date);return '<button class="gli" data-act="woView" data-id="'+w.id+'" style="--gc:'+gColorId(w.gid)+'"><span class="gld"><b class="num">'+d.getDate()+'</b><span>'+DAY_NAME[dow(w.date)]+'</span></span>'+
-        '<span class="glm"><b><bdi>'+esc(w.gname)+'</bdi></b><span class="lbl">'+exP((w.ex||[]).filter(e=>e.sets.some(q=>q.done)).length)+' · '+setsP(woSets(w))+' · '+L(num(woVol(w),0))+' كغم</span></span>'+
-        '<span class="glt num">'+fmtDur(woActive(w))+'<span class="lbl">عمل</span></span></button>'}).join("")+'</div></section>'}).join("");
-  return s+'<p class="lbl" style="margin:0">وقت العمل يُحسب من الوقت الفعلي بين جولة وأخرى (كل فاصل أطول من 5 دقائق يُحسب 5 دقائق)، ولا يتجاوز مدة الجلسة. الجلسات القديمة التي لم تُسجَّل فيها أوقات الجولات تُحسب بـ40 ثانية لكل جولة مع راحتها المحددة. هو الذي يدخل في حساب السعرات، فالوقت الضائع أو جلسة نسيت إنهاءها لا يزيد الحرق.</p>';
+        '<span class="glm"><b><bdi>'+esc(w.gname)+'</bdi></b><span class="lbl">'+exP((w.ex||[]).filter(e=>e.sets.some(q=>q.done)).length)+' · '+setsP(woSets(w))+' · '+L(num(woVol(w),0))+' كغم · عمل '+fmtDur(woActive(w))+'</span></span>'+
+        '<span class="glt num">'+fmtDur(woTot(w))+'<span class="lbl">المدة</span></span></button>'}).join("")+'</div></section>'}).join("");
+  return s+'<p class="lbl" style="margin:0">المدة هي الوقت الكلي من بدء الجلسة إلى إنهائها، ولا يدخل فيها وقت التوقف قبل استئناف جلسة منتهية. وقت العمل يُحسب من الوقت الفعلي بين جولة وأخرى (كل فاصل أطول من 5 دقائق يُحسب 5 دقائق)، ولا يتجاوز مدة الجلسة. الجلسات القديمة التي لم تُسجَّل فيها أوقات الجولات تُحسب بـ40 ثانية لكل جولة مع راحتها المحددة. هو الذي يدخل في حساب السعرات، فالوقت الضائع أو جلسة نسيت إنهاءها لا يزيد الحرق.</p>';
 }
 function vGymAn(){
   const keys=anKeys();
