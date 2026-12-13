@@ -498,6 +498,7 @@ nav.tabs button{font-size:11px}
 .sw-tmr.on{background:var(--sblue-bg);color:var(--sblue)}
 .sw-fin{border:0;background:var(--sgreen);color:#fff;font-weight:700;font-size:16px;border-radius:10px;padding:9px 22px}
 .sw-head{display:flex;flex-direction:column;gap:2px}
+.mc-tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,#c2410c 14%,transparent);color:#c2410c;vertical-align:middle;margin-inline-start:6px}
 .sw-tl{display:flex;align-items:center;gap:10px}
 .sw-tl h2{font-size:26px;font-weight:700;margin:0}
 .sw-dots{width:34px;height:28px;border-radius:8px;border:0;background:var(--spill);display:grid;place-items:center;color:var(--ink);flex:none}
@@ -640,6 +641,7 @@ textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(
 .cd-bar{width:100%;height:8px;border-radius:99px;background:var(--line);overflow:hidden}.cd-bar i{display:block;height:100%;background:var(--accent);transition:width .25s linear}.cd-bar.r i{background:var(--warm)}
 .cd-set{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;align-items:end}.cd-set label span{min-height:2.6em;display:flex;align-items:flex-end;justify-content:center;line-height:1.3}.cd-set label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.cd-set input{width:100%;text-align:center}
 .cd-go{width:100%;justify-content:center}
+.cd-ctl{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 8px}
 .ngrp>.nrow .nn::before{content:"▸";display:inline-block;margin-inline-end:6px;color:var(--accent);transition:transform .15s}
 .ngrp.open>.nrow .nn::before{transform:rotate(90deg)}
 .ngrp.open>.nrow{border-color:var(--accent)}
@@ -2463,11 +2465,11 @@ function ntRest(){ntCancel("r");if(!TMR||!ntOn())return;
 // cardio: every work/rest boundary from `from` (phase index) on; open-ended blocks are scheduled in chunks
 const NT_CD_CHUNK=20;
 function ntCardio(e,st,from){
-  if(!ntOn()||!st||!st.run)return 0;const c=cdCfg(e),cyc=c.w+c.r;let ph=from||0,n=0;
+  if(!ntOn()||!st||!st.run||st.pz)return 0;const c=cdCfg(e);let ph=from!=null?from:(+st.p0||0),n=0;
   while(n<NT_CD_CHUNK){const k=Math.floor(ph/2),restEnd=ph%2===1;
     if(restEnd&&!c.r){ph++;continue}
     if(c.n&&(k>=c.n||(restEnd&&k>=c.n-1)))break;
-    const due=st.run+(restEnd?(k+1)*cyc:k*cyc+c.w)*1000,last=c.n&&!restEnd&&k===c.n-1;
+    const due=st.run+cdPhEnd(st,c,ph)*1000,last=c.n&&!restEnd&&k===c.n-1;
     let ti,msg;
     if(last){ti="انتهى الكارديو";msg=cdP(c.n)+" كاملة. ارجع للبرنامج واحفظ."}
     else if(restEnd){ti="الدورة "+(k+2)+(c.n?" من "+c.n:"");msg="انتهت الاستراحة، ابدأ."}
@@ -2479,7 +2481,7 @@ function ntCardio(e,st,from){
 let NTC=null; // how far the running cardio block has been scheduled: {run, upto}
 try{NTC=JSON.parse(localStorage.getItem("dt-ntc")||"null")}catch(e){}
 const ntcSave=()=>{try{localStorage.setItem("dt-ntc",JSON.stringify(NTC))}catch(e){}};
-function ntCardioStart(e,st){ntCancel("c");NTC=null;NTS=bqOn()?{run:st.run,n:0,ok:0,bad:0,err:""}:null;const up=ntCardio(e,st,0);if(up){NTC={run:st.run,upto:up};ntcSave()}}
+function ntCardioStart(e,st){ntCancel("c");NTC=null;NTS=bqOn()?{run:st.run,n:0,ok:0,bad:0,err:""}:null;const up=ntCardio(e,st);if(up){NTC={run:st.run,upto:up};ntcSave()}}
 function ntCardioStop(runs){ntCancel("c",NOLBL()?[]:(runs||[]).filter(Boolean).map(r=>ntGrp("c"+r)));NTC=null;ntcSave()}
 const woRuns=w=>{const o=[];((w&&w.ex)||[]).forEach(x=>(x.sets||[]).forEach(q=>{if(q.run)o.push(q.run)}));return o};
 function startRest(sec,nx,pn){if(!(sec>0))return;TMR={end:Date.now()+sec*1000,total:sec*1000,done:false};if(nx)TMR.l=String(nx);if(pn)TMR.n=String(pn);saveTmr();ntRest();tickRest()}
@@ -2529,14 +2531,30 @@ function cdSpread(x,oldNm){cdTwins(x,oldNm).forEach(y=>{y.name=x.name;["cw","cr"
 const cdCfg=e=>({w:Math.max(5,+e.cw||60),r:Math.max(0,+e.cr||0),n:Math.max(0,parseInt(e.cn,10)||0),m:CARDIO_M[e.cm]?e.cm:"b"});
 const cdCopy=e=>e&&e.k==="cardio"?{cw:+e.cw||60,cr:+e.cr||0,cn:+e.cn||0,cm:e.cm||"b"}:{};
 const cdP=n=>nAr(n,"دورة","دورتان","دورات","دورة");
-// where a running cardio block is: rounds done, current phase and time left in it
+// where a running cardio block is: rounds done, current phase and time left in it.
+// Edits made while it runs (pause, +/- time, skip, rounds) restart the timeline at the current phase:
+// st.run = when that phase (re)started, p0 = its index, l0 = seconds left in it, pl = its full length for the bar,
+// bd/bws/brs/bpw/be = rounds done, work s, rest s, partial work s and elapsed s carried from before; pz = paused at.
+const CD_BASE=["pz","p0","l0","pl","bd","bws","brs","bpw","be"];
 function cdState(st,c,now){
-  if(!st||!st.run)return null;const el=((now||Date.now())-st.run)/1000;if(el<0)return {cd:Math.ceil(-el)};
-  const cyc=c.w+c.r;
-  if(c.n&&el>=c.n*c.w+(c.n-1)*c.r)return {end:true,done:c.n,ws:c.n*c.w,rs:(c.n-1)*c.r,pw:0,el:el};
-  const k=Math.floor(el/cyc),wi=el-k*cyc,work=wi<c.w;
-  return {work:work,round:k+1,left:work?c.w-wi:cyc-wi,plen:work?c.w:c.r,done:k+(work?0:1),ws:k*c.w+Math.min(wi,c.w),rs:k*c.r+Math.max(0,wi-c.w),pw:work?wi:0,ph:k*2+(work?0:1),el:el};
+  if(!st||!st.run)return null;const el=((st.pz||now||Date.now())-st.run)/1000;if(el<0)return {cd:Math.ceil(-el)};
+  const cyc=c.w+c.r,L=ph=>ph%2?c.r:c.w,T=ph=>Math.floor(ph/2)*cyc+(ph%2?c.w:0);
+  const p0=+st.p0||0,l0=st.l0!=null?Math.max(0,+st.l0):L(p0),bd=+st.bd||0,bws=+st.bws||0,brs=+st.brs||0,bpw=+st.bpw||0,be=+st.be||0,w0=p0%2===0;
+  const u0=T(p0+1),S0=ph=>ph<=p0?0:l0+T(ph)-u0;
+  const at=e=>{ // state e seconds after st.run
+    if(e<l0){const pl=st.pl!=null?Math.max(+st.pl,l0):L(p0);return {work:w0,round:Math.floor(p0/2)+1,left:l0-e,plen:pl,done:bd,ws:bws+(w0?e:0),rs:brs+(w0?0:e),pw:w0?bpw+e:0,ph:p0,el:be+e}}
+    const u=e-l0+u0,k=Math.floor(u/cyc),wi=u-k*cyc,work=wi<c.w;
+    const wsU=x=>{const k=Math.floor(x/cyc),wi=x-k*cyc;return k*c.w+Math.min(wi,c.w)},rsU=x=>{const k=Math.floor(x/cyc),wi=x-k*cyc;return k*c.r+Math.max(0,wi-c.w)},dU=x=>{const k=Math.floor(x/cyc),wi=x-k*cyc;return k+(wi<c.w?0:1)};
+    return {work:work,round:k+1,left:work?c.w-wi:cyc-wi,plen:work?c.w:c.r,done:bd+(w0?1:0)+dU(u)-dU(u0),ws:bws+(w0?l0:0)+wsU(u)-wsU(u0),rs:brs+(w0?0:l0)+rsU(u)-rsU(u0),pw:work?wi:0,ph:k*2+(work?0:1),el:be+e};
+  };
+  if(c.n){const ep=2*c.n-1;if(p0>=ep||el>=S0(ep)){const x=at(Math.max(0,S0(ep)));return {end:true,done:Math.max(c.n,bd),ws:x.ws,rs:x.rs,pw:0,el:x.el}}}
+  const x=at(el);if(st.pz)x.pz=true;return x;
 }
+// seconds after st.run at which phase ph ends (for notifications)
+function cdPhEnd(st,c,ph){const cyc=c.w+c.r,L=p=>p%2?c.r:c.w,T=p=>Math.floor(p/2)*cyc+(p%2?c.w:0),p0=+st.p0||0,l0=st.l0!=null?Math.max(0,+st.l0):L(p0);return ph<p0?0:l0+T(ph+1)-T(p0+1)}
+// restart the timeline at the current phase (state taken at `at`, the new phase clock starting at `nowT`)
+function cdRebase(st,c,at,nowT){const x=cdState(st,c,at);if(!x||x.cd||x.end)return null;
+  st.bd=x.done;st.bws=x.ws;st.brs=x.rs;st.bpw=x.pw;st.be=x.el;st.p0=x.ph;st.l0=x.left;st.pl=x.plen;st.run=nowT;delete st.pz;return x}
 function cdTxt(q){const n=+q.r||0;return cdP(n)+(+q.pw>=5?" + "+fmtS(+q.pw):"")}
 function cdKc(w,W,bmr){let kc=0,min=0;(w.ex||[]).forEach(e=>{if(!isCd(e))return;const m=(CARDIO_M[e.cm]||CARDIO_M.b)[0];(e.sets||[]).forEach(q=>{if(!q.done)return;const a=(+q.ws||0)/60,b=(+q.rs||0)/60;min+=a+b;kc+=netK(m,a,W,bmr)+netK(CARDIO_REST,b,W,bmr)})});return {kc:kc,min:min}}
 // timed sets: TM_CD seconds to lift the weight or get into position after pressing start, and TM_CUT seconds
@@ -2555,10 +2573,10 @@ setInterval(()=>{const w=activeWo();if(!w)return;let cd=0;w.ex.forEach(x=>x.sets
   document.querySelectorAll("[data-tr]").forEach(el=>{const p=el.dataset.tr.split("-"),q=w.ex[+p[0]]&&w.ex[+p[0]].sets[+p[1]];if(q&&q.run){el.textContent=trTxt(q);el.classList.toggle("cd",q.run>Date.now())}});
   w.ex.forEach((e,ei)=>{if(!isCd(e))return;const st=e.sets[0];if(!st||!st.run||st.run>Date.now())return;const x=cdState(st,cdCfg(e));if(!x)return;
     if(x.end){cdStop(w,ei,true);return}
-    if(NTC&&NTC.run===st.run&&!cdCfg(e).n&&NTC.upto-x.ph<12){const up=ntCardio(e,st,NTC.upto);if(up>NTC.upto){NTC.upto=up;ntcSave()}}
+    if(NTC&&NTC.run===st.run&&!st.pz&&NTC.upto-x.ph<12){const up=ntCardio(e,st,NTC.upto);if(up>NTC.upto){NTC.upto=up;ntcSave()}}
     if(!CDP||CDP.id!==w.id+ei){CDP={id:w.id+ei,ph:x.ph,t:0}}
     else if(CDP.ph!==x.ph){CDP.ph=x.ph;CDP.t=0;if(!ntCovers("c"+st.run+"_"+(x.ph-(cdCfg(e).r?1:2)))){if(x.work)sndSet();else tones(SND[sndKey()].end)}}
-    if(x.plen>6&&x.left<=3.05){const c2=Math.ceil(x.left);if(CDP.t!==c2){CDP.t=c2;tones(SND[sndKey()].tick)}}
+    if(!x.pz&&x.plen>6&&x.left<=3.05){const c2=Math.ceil(x.left);if(CDP.t!==c2){CDP.t=c2;tones(SND[sndKey()].tick)}}
     const el=document.querySelector('[data-cx="'+ei+'"]');if(el)el.innerHTML=cdLiveHTML(e,st);
     const bt=document.querySelector('[data-act="cdStop"][data-e="'+ei+'"]');if(bt&&bt.textContent!=="إيقاف وحفظ")bt.textContent="إيقاف وحفظ"})},250);
 // reopening a finished session brings back the sets and exercises of its template that were dropped as not done
@@ -2575,22 +2593,30 @@ const e1rm=(w,r)=>(+w||0)*(1+(+r||0)/30);
 // a resumed session keeps its original start (s0) for ordering, so sessions done in between stay after it
 const woT0=w=>w.s0||w.start;
 const doneWos=()=>Object.values(S.wos).filter(w=>w.end).sort((a,b)=>woT0(a)<woT0(b)?1:-1);
+// w.mc: 0 normal, 1 period with normal energy, 2 period with lower energy (only 2 changes anything)
+const mcLow=w=>!!w&&+w.mc===2;
+const MC_TXT={0:"عادي",1:"دورة، والطاقة عادية",2:"دورة، والطاقة أقل"};
+const mcTag=w=>w&&w.mc!=null&&+w.mc>0?' <span class="mc-tag">'+MC_TXT[+w.mc]+'</span>':"";
 function prevSets(eid,name,before){
+  return prevSets0(eid,name,before,true)||prevSets0(eid,name,before,false);
+}
+function prevSets0(eid,name,before,skipLow){
   let best=null;
-  Object.values(S.wos).forEach(w=>{if(!w.end||(before&&woT0(w)>=before))return;const e=(w.ex||[]).find(x=>x.eid===eid)||(w.ex||[]).find(x=>x.name===name);if(e&&(!best||woT0(w)>woT0(best.w)))best={w:w,e:e}});
+  Object.values(S.wos).forEach(w=>{if(!w.end||(before&&woT0(w)>=before)||(skipLow&&mcLow(w)))return;const e=(w.ex||[]).find(x=>x.eid===eid)||(w.ex||[]).find(x=>x.name===name);if(e&&(!best||woT0(w)>woT0(best.w)))best={w:w,e:e}});
   return best?best.e.sets:null;
 }
 function exHistory(eid,name){
   return doneWos().map(w=>{const e=(w.ex||[]).find(x=>x.eid===eid)||(w.ex||[]).find(x=>x.name===name);return e?{w:w,e:e}:null}).filter(Boolean);
 }
 const findG=id=>S.gym.groups.find(g=>g.id===id);
-function startWo(gid){
+function startWo(gid,mc){
   if(activeWo()){render(true);return}
   const g=findG(gid);if(!g)return;
   if(!g.ex.length){openExForm(g,null);return}
   const id=uid();
   S.wos[id]={id:id,gid:g.id,gname:g.name,date:todayK(),start:new Date().toISOString(),end:null,
     ex:g.ex.map(e=>Object.assign({eid:e.id,name:e.name,rest:+e.rest||null,k:e.k||"",sets:Array.from({length:e.k==="cardio"?1:Math.max(1,+e.sets||3)},()=>({w:"",r:"",done:false}))},cdCopy(e)))};
+  if(mc!=null)S.wos[id].mc=+mc;
   saveWo(id);unlockAudio();render(true);window.scrollTo(0,0);
 }
 function markTraining(k){
@@ -2697,10 +2723,11 @@ function fatigue(eid,name){ // average loss of reps-to-failure between consecuti
 }
 const fresh=(s,i,d)=>e1x(s.w,eff(s)+i*d); // what set i says about strength before fatigue
 function sessStrength(sets,d){const v=sets.map((s,i)=>+s.w>0&&+s.r>0?fresh(s,i,d):0).filter(x=>x>0);return v.length?avg(v):0}
+const MC_RIR=2; // a lower-energy day stops this many reps earlier than usual
 function suggestEx(w,e){
   if(S.gym.sug===false||exKind(e))return null;
-  const h=exHistory(e.eid,e.name).filter(x=>woT0(x.w)<woT0(w));if(!h.length)return null;
-  const d=fatigue(e.eid,e.name),R=rng(e.eid),t=TR(),prevE=sessStrength(h[0].e.sets,d);if(!(prevE>0))return null;
+  const h0=exHistory(e.eid,e.name).filter(x=>woT0(x.w)<woT0(w)),hN=h0.filter(x=>!mcLow(x.w)),h=hN.length?hN:h0;if(!h.length)return null;
+  const low=mcLow(w),d=fatigue(e.eid,e.name),R=rng(e.eid),t=TR()+(low?MC_RIR:0),prevE=sessStrength(h[0].e.sets,d);if(!(prevE>0))return null;
   const doneE=sessStrength(e.sets.map(s=>s.done?s:{w:0,r:0}),d),E=doneE>0?doneE:prevE,last=h[0].e.sets;
   let up=false,down=false;
   const sets=e.sets.map((s,i)=>{
@@ -2711,7 +2738,7 @@ function suggestEx(w,e){
     if(k>0)up=true;if(k<0)down=true;
     W=Math.round(W*100)/100;return {w:W,r:Math.max(1,Math.round(reps(W)))};
   });
-  return {E:E,prevE:prevE,today:doneE>0,d:d,R:R,sets:sets,up:up,down:down,ei:w.ex.indexOf(e)};
+  return {E:E,prevE:prevE,today:doneE>0,d:d,R:R,sets:sets,up:up,down:down,ei:w.ex.indexOf(e),low:low,t:t};
 }
 // a set from the previous session; extra sets copy its last set
 const lastSet=(prev,si)=>prev&&prev.length?prev[Math.min(si,prev.length-1)]:null;
@@ -2725,7 +2752,8 @@ function sugText(sg){
   let t=sg.today?'من أدائك اليوم قوتك المقدّرة '+L(num(sg.E,1))+' كغم، مقابل '+L(num(sg.prevE,1))+' في الجلسة السابقة.':'قوتك المقدّرة من الجلسة السابقة '+L(num(sg.E,1))+' كغم.';
   if(sg.up)t+=' رفعت الوزن لأنك قادر على أكثر من '+sg.R.hi+' عدة.';
   if(sg.down)t+=' خففت الوزن لأن المتوقع أقل من '+sg.R.lo+' عدات.';
-  t+=(TR()?' الاقتراح على أن يبقى عندك '+TR()+' في كل جولة':' الاقتراح حتى الفشل في كل جولة')+(sg.d>=.3?'، مع نقص '+L(num(sg.d,1))+' عدة تقريباً بين الجولات بحسب تاريخك.':'.');
+  if(sg.low)t+=' اليوم طاقة أقل، فالاقتراح يوقف كل جولة قبل المعتاد بعدتين، والمقارنة مع آخر جلسة عادية.';
+  t+=(sg.t?' الاقتراح على أن يبقى عندك '+sg.t+' في كل جولة':' الاقتراح حتى الفشل في كل جولة')+(sg.d>=.3?'، مع نقص '+L(num(sg.d,1))+' عدة تقريباً بين الجولات بحسب تاريخك.':'.');
   return t;
 }
 /* analysis */
@@ -2773,7 +2801,7 @@ function vGymLog(){
   s+=months.map(g=>{const vol=g.ws.reduce((a,w)=>a+woVol(w),0),sets=g.ws.reduce((a,w)=>a+woSets(w),0),[yy,mm]=g.m.split("-");
     return '<section class="sec"><div class="sec-h"><h2 class="num">'+(+mm)+'/'+yy+'</h2><span class="lbl">'+g.ws.length+' '+(g.ws.length===1?"جلسة":"جلسات")+' · '+sets+' جولة · '+L(num(vol/1000,1))+' طن · '+fmtDur(g.ws.reduce((a,w)=>a+woTot(w),0))+'</span></div><div class="glist">'+
       g.ws.map(w=>{const d=parse(w.date);return '<button class="gli" data-act="woView" data-id="'+w.id+'" style="--gc:'+gColorId(w.gid)+'"><span class="gld"><b class="num">'+d.getDate()+'</b><span>'+DAY_NAME[dow(w.date)]+'</span></span>'+
-        '<span class="glm"><b><bdi>'+esc(w.gname)+'</bdi></b><span class="lbl">'+exP((w.ex||[]).filter(e=>e.sets.some(q=>q.done)).length)+' · '+setsP(woSets(w))+' · '+L(num(woVol(w),0))+' كغم · عمل '+fmtDur(woActive(w))+'</span></span>'+
+        '<span class="glm"><b><bdi>'+esc(w.gname)+'</bdi>'+mcTag(w)+'</b><span class="lbl">'+exP((w.ex||[]).filter(e=>e.sets.some(q=>q.done)).length)+' · '+setsP(woSets(w))+' · '+L(num(woVol(w),0))+' كغم · عمل '+fmtDur(woActive(w))+'</span></span>'+
         '<span class="glt num">'+fmtDur(woTot(w))+'<span class="lbl">المدة</span></span></button>'}).join("")+'</div></section>'}).join("");
   return s+'<p class="lbl" style="margin:0">المدة هي الوقت الكلي من بدء الجلسة إلى إنهائها، ولا يدخل فيها وقت التوقف قبل استئناف جلسة منتهية. وقت العمل يُحسب من الوقت الفعلي بين جولة وأخرى (كل فاصل أطول من 5 دقائق يُحسب 5 دقائق)، ولا يتجاوز مدة الجلسة. الجلسات القديمة التي لم تُسجَّل فيها أوقات الجولات تُحسب بـ40 ثانية لكل جولة مع راحتها المحددة. هو الذي يدخل في حساب السعرات، فالوقت الضائع أو جلسة نسيت إنهاءها لا يزيد الحرق.</p>';
 }
@@ -2782,14 +2810,14 @@ function vGymAn(){
   let s='<section class="sec-h"><h2 class="dsp">تحليل الأداء</h2><button class="btn sm" data-act="gview" data-v="">رجوع</button></section>';
   if(!keys.length)return s+'<section class="panel empty"><h2>لا توجد جلسات بعد</h2><p class="muted small" style="margin:0">بعد أن تسجّل جلساتك تظهر هنا منحنيات قوتك وحجمك ومدى وصولك للفشل في كل تمرين.</p></section>';
   if(!keys.some(k=>k[0]===S.anEx))S.anEx=keys[0][0];
-  const eid=keys.find(k=>k[0]===S.anEx)[1],d=fatigue(eid,S.anEx),h=exHistory(eid,S.anEx).slice().reverse(),d0=h[0].w.date;
+  const eid=keys.find(k=>k[0]===S.anEx)[1],d=fatigue(eid,S.anEx),hA=exHistory(eid,S.anEx),hN=hA.filter(x=>!mcLow(x.w)),nLow=hN.length?hA.length-hN.length:0,h=(hN.length?hN:hA).slice().reverse(),d0=h[0].w.date;
   const rows=h.map(x=>{const ss=x.e.sets,rs=ss.filter(hasRir);return {k:x.w.date,x:diffD(d0,x.w.date),E:sessStrength(ss,d),top:Math.max.apply(null,ss.map(q=>+q.w||0)),vol:ss.reduce((a,q)=>a+(+q.w||0)*(+q.r||0),0),rir:rs.length?avg(rs.map(q=>+q.rir)):null}}).filter(r=>r.E>0);
   const last=rows[rows.length-1],best=rows.reduce((a,r)=>r.E>a.E?r:a,rows[0]),rg=regress(rows.filter(r=>diffD(r.k,todayK())<=90).map(r=>[r.x,r.E]));
   const mPct=rg&&last?rg.b*30/last.E*100:null,rr=rows.filter(r=>r.rir!==null).slice(-3),rAvg=rr.length?avg(rr.map(r=>r.rir)):null;
   s+='<section class="panel sec"><div class="fld"><label for="an-ex">التمرين</label><select id="an-ex" class="sel">'+keys.map(k=>'<option value="'+esc(k[0])+'"'+(k[0]===S.anEx?" selected":"")+'>'+esc(k[0])+'</option>').join("")+'</select></div>'+
     '<div class="kv"><div><b>'+L(num(last.E,1))+'</b><span>القوة المقدّرة الآن (كغم)</span></div><div><b>'+(mPct===null?"–":L(signed(mPct,1)+"%"))+'</b><span>التقدم الشهري</span></div>'+
     '<div><b>'+L(num(best.E,1))+'</b><span>أفضل قوة · '+esc(fShort(best.k))+'</span></div><div><b>'+(rAvg===null?"–":L(num(rAvg,1)))+'</b><span>متوسط العدات الباقية، آخر 3 جلسات</span></div></div>'+
-    '<p class="lbl" style="margin:0">القوة المقدّرة هي أقصى وزن تقدر عليه لتكرار واحد، محسوبة من الوزن والعدات والعدات الباقية. التقدم الشهري من اتجاه آخر 90 يوماً. العدات الباقية: صفر يعني وصلت للفشل.</p></section>';
+    '<p class="lbl" style="margin:0">القوة المقدّرة هي أقصى وزن تقدر عليه لتكرار واحد، محسوبة من الوزن والعدات والعدات الباقية. التقدم الشهري من اتجاه آخر 90 يوماً. العدات الباقية: صفر يعني وصلت للفشل.'+(nLow?' استُبعدت '+L(nLow)+' '+(nLow===1?"جلسة":"جلسات")+' مسجلة «دورة، والطاقة أقل» من هذه الأرقام والمنحنيات.':"")+'</p></section>';
   s+='<section class="panel sec"><div class="sec-h"><h2>القوة المقدّرة</h2><span class="lbl">'+rows.length+' جلسة</span></div>'+exChart(rows.map(r=>[r.x,r.E,r.k]),{trend:true,label:"القوة المقدّرة"})+'<div class="legend"><span><i style="background:var(--accent)"></i>كل جلسة</span><span><i style="background:var(--accent);opacity:.6"></i>الاتجاه</span></div></section>';
   s+='<div class="cols"><section class="panel sec"><div class="sec-h"><h2>أثقل جولة</h2><span class="lbl">كغم</span></div>'+exChart(rows.map(r=>[r.x,r.top,r.k]),{label:"أثقل جولة"})+'</section>'+
     '<section class="panel sec"><div class="sec-h"><h2>حجم الجلسة</h2><span class="lbl">كغم × عدات</span></div>'+exChart(rows.map(r=>[r.x,r.vol,r.k]),{cls:"w",label:"حجم الجلسة",y0:0})+'</section></div>';
@@ -2812,7 +2840,7 @@ const IC_DOTS='<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle 
 const IC_PIN='<svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v7"/></svg>';
 function woView(w){
   let s='<div class="sw"><div class="sw-top"><button class="sw-tmr'+(TMR?" on":"")+'" data-act="tmrBtn" aria-label="مؤقت الراحة">'+IC_TMR+'</button><span class="sw-el num" id="wk-el" aria-label="مدة الجلسة">'+fmtDur((Date.now()-new Date(w.start))/1000)+'</span><button class="sw-fin" data-act="woFinish">إنهاء</button></div>'+
-    '<div class="sw-head"><div class="sw-tl"><h2>'+esc(w.gname)+'</h2><button class="sw-dots" data-act="woMenu" aria-label="خيارات الجلسة">'+IC_DOTS+'</button></div>'+
+    '<div class="sw-head"><div class="sw-tl"><h2>'+esc(w.gname)+mcTag(w)+'</h2><button class="sw-dots" data-act="woMenu" aria-label="خيارات الجلسة">'+IC_DOTS+'</button></div>'+
     '<input id="wn" class="keep sw-notes" maxlength="200" value="'+esc(w.note||"")+'" placeholder="ملاحظات" aria-label="ملاحظات الجلسة"></div>';
   w.ex.forEach((e,ei)=>{
     const prev=prevSets(e.eid,e.name,woT0(w)),nt=exNote(e.eid),showN=nt||NOTE_OPEN.has(e.eid),sg=suggestEx(w,e);
@@ -2842,6 +2870,7 @@ function woView(w){
 // one line under the cardio clock: did Bark get the round notifications
 function ntsLine(st){
   if(!bqOn())return '<div class="cd-nt">إشعارات الكارديو خارج البرنامج غير مفعّلة (إعدادات الجم ← Bark)</div>';
+  if(st.pz)return '<div class="cd-nt">الإشعارات أُلغيت أثناء التوقف، وتُجدول من جديد عند الاستئناف.</div>';
   const t=NTS;if(!t||t.run!==st.run)return "";
   if(t.bad)return '<div class="cd-nt bad">تعذّرت جدولة '+L(t.bad)+' من '+L(t.n)+' إشعار: <span class="ltr">'+esc(t.err)+'</span></div>';
   if(t.ok<t.n)return '<div class="cd-nt">جاري جدولة الإشعارات… '+L(t.ok)+' / '+L(t.n)+'</div>';
@@ -2855,14 +2884,16 @@ function cdLiveCore(e,st,c,x){
   if(x.cd)return '<div class="cd-ph">استعد</div><div class="cd-big num">'+x.cd+'</div><div class="cd-sub">'+(c.n?cdP(c.n)+" · ":"")+fmtS(c.w)+(c.r?" عمل / "+fmtS(c.r)+" استراحة":" لكل دورة")+'</div>';
   if(x.end)return '<div class="cd-ph">انتهت الدورات</div><div class="cd-big num">'+c.n+'</div>';
   const pct=x.plen>0?Math.max(0,Math.min(100,(1-x.left/x.plen)*100)):0;
-  return '<div class="cd-ph '+(x.work?"w":"r")+'">'+(x.work?"الدورة "+L(x.round)+(c.n?" من "+L(c.n):""):"استراحة")+'</div><div class="cd-big num">'+fmtS(Math.ceil(x.left-0.001))+'</div>'+
+  return '<div class="cd-ph '+(x.pz?"":x.work?"w":"r")+'">'+(x.pz?"متوقف مؤقتاً · ":"")+(x.work?"الدورة "+L(x.round)+(c.n?" من "+L(c.n):""):"استراحة")+'</div><div class="cd-big num">'+fmtS(Math.ceil(x.left-0.001))+'</div>'+
     '<div class="cd-bar '+(x.work?"w":"r")+'"><i style="width:'+pct.toFixed(1)+'%"></i></div><div class="cd-sub">أنجزت '+cdP(x.done)+' · المدة '+fmtS(x.el)+'</div>';
 }
+function cdCtlHTML(e,st,ei){const c=cdCfg(e),b=(a,t,n)=>'<button class="btn sm" data-act="'+a+'" data-e="'+ei+'"'+(n!=null?' data-n="'+n+'"':"")+'>'+t+'</button>';
+  return '<div class="cd-ctl">'+b("cdPause",st.pz?"استئناف":"إيقاف مؤقت")+b("cdAdj",'<bdi dir="ltr">−15</bdi>',-15)+b("cdAdj",'<bdi dir="ltr">+15</bdi>',15)+b("cdSkip","تخطي هذه المرحلة")+b("cdRounds",c.n?"الدورات: "+L(c.n):"الدورات: مفتوح")+'</div>'}
 function cdHTML(w,e,ei,prev){
   const c=cdCfg(e),st=e.sets[0]||{},pl=prev&&prev.find(q=>q&&q.done!==false&&+q.r>=0);
   const pv=pl?'<div class="cd-prev">المرة السابقة: <b>'+L(cdTxt(pl))+'</b></div>':"";
   if(st.done)return '<div class="cd-box done"><div class="cd-ph">النتيجة</div><div class="cd-big num">'+L(cdTxt(st))+'</div><div class="cd-sub">عمل '+fmtS(+st.ws||0)+(+st.rs>0?' · استراحة '+fmtS(+st.rs):'')+' · '+fmtS(c.w)+(c.r?' / '+fmtS(c.r):'')+'</div>'+pv+'</div><button class="sw-add" data-act="cdRedo" data-e="'+ei+'">إلغاء النتيجة والإعادة</button>';
-  if(st.run)return '<div class="cd-box run" data-cx="'+ei+'">'+cdLiveHTML(e,st)+'</div><button class="btn danger cd-go" data-act="cdStop" data-e="'+ei+'">'+(st.run>Date.now()?"إلغاء":"إيقاف وحفظ")+'</button>';
+  if(st.run)return '<div class="cd-box run" data-cx="'+ei+'">'+cdLiveHTML(e,st)+'</div>'+cdCtlHTML(e,st,ei)+'<button class="btn danger cd-go" data-act="cdStop" data-e="'+ei+'">'+(st.run>Date.now()?"إلغاء":"إيقاف وحفظ")+'</button>';
   return '<div class="cd-box"><div class="cd-set"><label><span>الدورة (ثانية)</span><input id="cx-'+ei+'-cw" class="keep ltr sw-in" type="number" inputmode="numeric" min="5" max="3600" step="5" value="'+c.w+'"></label>'+
     '<label><span>دورة الاستراحة (ثانية)</span><input id="cx-'+ei+'-cr" class="keep ltr sw-in" type="number" inputmode="numeric" min="0" max="1800" step="5" value="'+(c.r||"")+'" placeholder="بلا"></label>'+
     '<label><span>عدد الدورات</span><input id="cx-'+ei+'-cn" class="keep ltr sw-in" type="number" inputmode="numeric" min="0" max="200" step="1" value="'+(c.n||"")+'" placeholder="مفتوح"></label></div>'+
@@ -2870,17 +2901,20 @@ function cdHTML(w,e,ei,prev){
 }
 function cdStop(w,ei,auto){
   const e=w.ex[ei],st=e&&e.sets[0];if(!st||!st.run)return;const x=cdState(st,cdCfg(e)),run0=st.run;
-  if(!x||x.cd){delete st.run;CD_N=0;ntCardioStop([run0]);saveWo(w.id);render();return}
+  if(!x||x.cd){delete st.run;CD_BASE.forEach(k=>delete st[k]);CD_N=0;ntCardioStop([run0]);saveWo(w.id);render();return}
   const quiet=auto&&ntCovers("c"+st.run+"_"+(2*(x.done-1)));
-  st.r=String(x.done);st.ws=Math.round(x.ws);st.rs=Math.round(x.rs);st.pw=Math.round(x.pw||0);st.w="0";st.done=true;st.t=Date.now();delete st.run;CDP=null;if(!auto)ntCardioStop([run0]);else{NTC=null;ntcSave()}
+  st.r=String(x.done);st.ws=Math.round(x.ws);st.rs=Math.round(x.rs);st.pw=Math.round(x.pw||0);st.w="0";st.done=true;st.t=st.pz||Date.now();delete st.run;CD_BASE.forEach(k=>delete st[k]);CDP=null;if(!auto)ntCardioStop([run0]);else{NTC=null;ntcSave()}
   if(!quiet)sndFinish();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(err){}saveWo(w.id);render();
 }
 let CDP=null; // last cardio phase heard, for its sounds
+// when the last done set was logged; null when unknown or older than the (resumed) start
+function woLastAct(w){let t=0;(w.ex||[]).forEach(x=>(x.sets||[]).forEach(q=>{if(q.done&&+q.t>t)t=+q.t}));return t&&t>new Date(w.start).getTime()&&t<=Date.now()?t:null}
 function woFinHTML(w){const n=woSets(w),left=w.ex.reduce((a,x)=>a+x.sets.filter(q=>!q.done).length,0),run=w.ex.some(x=>x.sets.some(q=>q.run));
   const js=(k,a,a2)=>k===1?"جولة واحدة "+a:k===2?"جولتان "+a2:k<=10?L(k)+" جولات "+a:L(k)+" جولة "+a;
   return '<h2>إنهاء التمرين؟</h2><div class="f">'+
     (n?'<p class="small" style="margin:0">تُحفظ '+js(n,"منجزة","منجزتان")+(left?'، وتُحذف '+js(left,"غير منجزة","غير منجزتين"):'')+'.</p>':'<p class="small" style="margin:0">لا جولات منجزة، فإنهاء التمرين يحذف الجلسة.</p>')+
     (run?'<p class="err" style="margin:0">مؤقت جولة يعمل الآن، وهذه الجولة لن تُحفظ. أوقفه أولاً إن أردت حفظها.</p>':'')+
+    (n?(()=>{const la=woLastAct(w),t0=new Date(w.start).getTime(),end=la||Date.now();return '<p class="small" style="margin:0">المدة التي تُحفظ: <b class="num">'+fmtDur((end-t0)/1000)+'</b>'+(la&&Date.now()-la>60000?'، حتى آخر جولة أنجزتها الساعة <span class="num">'+new Date(la).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false})+'</span>. الوقت بعدها لا يُحسب.':'.')+'</p>'})():'')+
     '<div class="row"><button class="btn '+(n?"pri":"danger")+'" data-act="woFinGo">'+(n?"إنهاء وحفظ":"حذف الجلسة")+'</button><button class="btn" data-act="closeSheet">متابعة التمرين</button></div></div>'}
 function exMenuHTML(w,ei){
   const e=w.ex[ei];
@@ -2897,12 +2931,18 @@ function exMenuHTML(w,ei){
     '<button class="btn danger" data-act="exRm" data-e="'+ei+'">إزالة التمرين'+(w.ntpl?' من هذه الجلسة':'')+'</button>'+
     '<button class="btn" data-act="closeSheet">إغلاق</button></div>';
 }
+function mcAskHTML(gid){
+  return '<h2>كيف الوضع اليوم؟</h2><div class="f mlist2">'+[0,1,2].map(v=>'<button class="btn" data-act="mcPick" data-v="'+v+'" data-id="'+esc(gid)+'">'+(v===0?"عادي، بدون دورة":MC_TXT[v])+'</button>').join("")+
+    '<p class="lbl" style="margin:0">«الطاقة أقل» يخلّي الاقتراح أخف، والجلسة ما تنحسب مرجعاً للجلسة الجاية ولا تدخل في منحنى القوة، فتقدمك السابق يبقى محفوظاً. تقدر تغيّره من خيارات الجلسة.</p>'+
+    '<button class="btn" data-act="closeSheet">إلغاء</button></div>';
+}
 function openWoMenu(w){
   openSheet('<h2>خيارات الجلسة</h2><form class="f" id="wm-form"><div class="fld"><label for="wm-name">اسم الجلسة</label><input id="wm-name" name="name" maxlength="60" value="'+esc(w.gname)+'"></div>'+
     '<button class="btn" type="button" data-act="woEditLive">تعديل كل الجولات</button>'+
+    (S.gym.mc||w.mc!=null?'<div class="fld"><span class="lbl2">وضع اليوم</span>'+[0,1,2].map(v=>'<label class="chk"><input type="radio" name="mc" value="'+v+'"'+((+w.mc||0)===v?" checked":"")+'><span>'+(v===0?"عادي، بدون دورة":MC_TXT[v])+'</span></label>').join("")+'</div>':"")+
     (findG(w.gid)?'<label class="chk"><input type="checkbox" name="tpl"'+(w.ntpl?"":" checked")+'> احفظ تعديلات التمارين والجولات في قالب <bdi>'+esc(findG(w.gid).name)+'</bdi></label><p class="lbl" style="margin:0">الإضافة والحذف والترتيب وعدد الجولات تنتقل للقالب فوراً. الأوزان والعدات لا تغيّر القالب.</p>':"")+
     '<div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إغلاق</button></div></form>',fd=>{
-    const a=activeWo();if(a){const n=String(fd.get("name")||"").trim();if(n)a.gname=n;if(findG(a.gid)){const on=!!fd.get("tpl");if(on){delete a.ntpl}else a.ntpl=1;saveWo(a.id);if(on)tplSync(a)}else saveWo(a.id)}closeSheet();render();
+    const a=activeWo();if(a){const n=String(fd.get("name")||"").trim();if(n)a.gname=n;const mv=fd.get("mc");if(mv!==null&&mv!==undefined)a.mc=+mv;if(findG(a.gid)){const on=!!fd.get("tpl");if(on){delete a.ntpl}else a.ntpl=1;saveWo(a.id);if(on)tplSync(a)}else saveWo(a.id)}closeSheet();render();
   });
 }
 function vGym(){
@@ -3005,6 +3045,7 @@ function openGymSet(){
     '<span class="lbl">الأصوات لا تعمل والآيفون على الوضع الصامت، ولا والشاشة مقفلة أو البرنامج في الخلفية؛ هذا حدّ من الآيفون لتطبيقات الويب. إبقاء الشاشة مضاءة يمنع القفل التلقائي، ويحتاج iOS 18.4 أو أحدث. للتنبيه والهاتف مقفل أو وأنت خارج البرنامج فعّل الإشعارات تحت.</span>'+
     bqSetHTML()+
     '<label class="chk"><input type="checkbox" name="sug"'+(S.gym.sug!==false?" checked":"")+'><span>إظهار «اقتراح اليوم» في التمارين</span></label>'+
+    '<label class="chk"><input type="checkbox" name="mc"'+(S.gym.mc?" checked":"")+'><span>مراعاة الدورة الشهرية</span></label><span class="lbl">عند بدء كل جلسة يسأل البرنامج عن وضع اليوم. جلسة «دورة، والطاقة أقل» يكون اقتراحها أخف، ولا تصير مرجعاً للجلسة الجاية ولا تدخل في منحنى القوة، حتى ما يضيع تقدمك السابق.</span>'+
     '<div class="fld"><label for="gs-tr">العدات الباقية المستهدفة في كل جولة</label><input class="ltr" id="gs-tr" name="tr" type="number" inputmode="numeric" min="0" max="3" step="1" value="'+TR()+'" style="max-width:140px"><span class="lbl">صفر يعني أن الاقتراح يحسب كل جولة حتى الفشل.</span></div>'+
     '<p class="lbl" style="margin:0">تُستخدم لكل تمرين لم تحدد له راحة خاصة. عند انتهاء المؤقت يصدر البرنامج صوتاً إن كان مفتوحاً على الشاشة.</p>'+
     '<p class="err" id="gs-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
@@ -3014,7 +3055,7 @@ function openGymSet(){
     const txr=String(fd.get("tx")||""),tx=txr===""?0:parseInt(txr,10);if(!Number.isFinite(tx)||tx<0||tx>900){const e=$("#gs-err");e.textContent="مؤقت الانتقال من 0 إلى 900 ثانية، أو اتركه فارغاً.";e.hidden=false;return}
     S.gym.rest=r;S.gym.wk=wk;S.gym.tr=tr;if(tx>0)S.gym.tx=tx;else delete S.gym.tx;
     const sk=String(fd.get("snd")||"");if(SND[sk]&&sk!=="strong")S.gym.snd=sk;else delete S.gym.snd;
-    if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;if(fd.get("sug"))delete S.gym.sug;else S.gym.sug=false;
+    if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;if(fd.get("sug"))delete S.gym.sug;else S.gym.sug=false;if(fd.get("mc"))S.gym.mc=1;else delete S.gym.mc;
     {const bk=pcClean(fd.get("bqk")),bp=bqParse(fd.get("bqt"),fd.get("bqu")),bt=bp.tok,bu=bp.url,bon=!!fd.get("bq");
       if(bon&&(!/api\.day\.app\/[A-Za-z0-9]{8,64}/.test(bk)||!bt)){const e=$("#gs-err");e.textContent="لتفعيل Bark ضع رابط Bark ورمز QStash.";e.hidden=false;return}
       if(bon||bk||bt){S.gym.bq={on:bon?1:0,bark:bk,tok:bt};if(bu)S.gym.bq.qurl=bu;const sn=String(fd.get("bqs")||"").trim();if(sn&&sn!=="alarm")S.gym.bq.snd=sn;if(fd.get("bqc"))S.gym.bq.call=1}}
@@ -3117,7 +3158,7 @@ function woEditSubmit(){
   saveWo(cur.id);WE=null;closeSheet();render();
 }
 function woDetailHTML(w){
-  return '<h2>'+esc(w.gname)+'</h2><div class="f"><div class="lbl">'+esc(fLong(w.date))+' · المدة '+fmtDur((new Date(w.end)-new Date(w.start))/1000)+' · وقت العمل المحسوب '+fmtDur(woActive(w))+(woRest(w)!=null?' · متوسط راحتك الفعلية '+fmtS(woRest(w)):"")+' · الحجم '+L(num(woVol(w),0))+' كغم</div>'+
+  return '<h2>'+esc(w.gname)+mcTag(w)+'</h2><div class="f"><div class="lbl">'+esc(fLong(w.date))+' · المدة '+fmtDur((new Date(w.end)-new Date(w.start))/1000)+' · وقت العمل المحسوب '+fmtDur(woActive(w))+(woRest(w)!=null?' · متوسط راحتك الفعلية '+fmtS(woRest(w)):"")+' · الحجم '+L(num(woVol(w),0))+' كغم</div>'+
     (w.ex||[]).map(e=>'<div class="fld"><span class="lbl2" style="color:var(--ink);font-weight:600">'+esc(e.name)+'</span><div class="setl">'+e.sets.map((s,i)=>'<span class="num">'+L((i+1)+". "+setVal(e,s))+'</span>').join("")+'</div></div>').join("")+
     '<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button class="btn" data-act="closeSheet">إغلاق</button><button class="btn sm" data-act="woEdit" data-id="'+w.id+'">تعديل الجلسة</button><button class="btn sm" data-act="woResume" data-id="'+w.id+'">إكمال التمرين</button><button class="btn sm danger" data-act="woDel" data-id="'+w.id+'">حذف الجلسة</button></div></div>';
 }
@@ -3132,7 +3173,7 @@ function exHistHTML(eid,name){
   const pts=h.slice().reverse().map(x=>{let m=0;x.e.sets.forEach(st=>{m=Math.max(m,e1rm(st.w,st.r))});return {d:x.w.date,v:m}}).filter(p=>p.v>0);
   if(pts.length>=2){const d0=pts[0].d,xs=pts.map((p,i)=>[i,p.v]),mx=Math.max.apply(null,xs.map(p=>p[1])),mn=Math.min.apply(null,xs.map(p=>p[1])),pad=Math.max(1,(mx-mn)*.15),W=Math.max(260,Math.min(520,window.innerWidth-60)),xm=Math.max(1,xs[xs.length-1][0]);
     s+='<div class="chart">'+lineChart({w:W,h:160,xMin:0,xMax:xm,yMin:mn-pad,yMax:mx+pad,series:[{pts:xs,cls:"a"}],yTicks:[[mn,num(mn,0)],[mx,num(mx,0)]],xTicks:[[0,fNum(d0)],[xm,fNum(pts[pts.length-1].d)]],label:"تطور أقصى رفعة مقدّرة"})+'</div><span class="lbl">كل نقطة جلسة: أقصى رفعة مقدّرة لتكرار واحد، محسوبة من الوزن والعدات.</span>'}
-  s+=h.slice(0,20).map(x=>'<div class="fld"><span class="lbl2">'+esc(fLong(x.w.date))+'</span><div class="setl">'+x.e.sets.map(st=>'<span class="num'+(st===b1s?" pr":"")+'">'+L(num(+st.w||0,2)+" × "+(+st.r||0))+'</span>').join("")+'</div></div>').join("");
+  s+=h.slice(0,20).map(x=>'<div class="fld"><span class="lbl2">'+esc(fLong(x.w.date))+mcTag(x.w)+'</span><div class="setl">'+x.e.sets.map(st=>'<span class="num'+(st===b1s?" pr":"")+'">'+L(num(+st.w||0,2)+" × "+(+st.r||0))+'</span>').join("")+'</div></div>').join("");
   return s+'<div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div></div>';
 }
 
@@ -3148,7 +3189,7 @@ function exHistTime(h){
   const pts=h.slice().reverse().map(x=>({d:x.w.date,v:Math.max.apply(null,x.e.sets.map(st=>+st.r||0))})).filter(p=>p.v>0);
   if(pts.length>=2){const xs=pts.map((p,i)=>[i,p.v]),mx=Math.max.apply(null,pts.map(p=>p.v)),mn=Math.min.apply(null,pts.map(p=>p.v)),pad=Math.max(1,(mx-mn)*.15),W=Math.max(260,Math.min(520,window.innerWidth-60)),xm=Math.max(1,xs.length-1);
     s+='<div class="chart">'+lineChart({w:W,h:160,xMin:0,xMax:xm,yMin:mn-pad,yMax:mx+pad,series:[{pts:xs,cls:"a"}],yTicks:[[mn,fmtS(mn)],[mx,fmtS(mx)]],xTicks:[[0,fNum(pts[0].d)],[xm,fNum(pts[pts.length-1].d)]],label:"تطور أطول وقت"})+'</div><span class="lbl">كل نقطة جلسة: أطول جولة فيها.</span>'}
-  s+=h.slice(0,20).map(x=>'<div class="fld"><span class="lbl2">'+esc(fLong(x.w.date))+'</span><div class="setl">'+x.e.sets.map(st=>'<span class="num'+(st===bts?" pr":"")+'">'+L(setVal(x.e,st))+'</span>').join("")+'</div></div>').join("");
+  s+=h.slice(0,20).map(x=>'<div class="fld"><span class="lbl2">'+esc(fLong(x.w.date))+mcTag(x.w)+'</span><div class="setl">'+x.e.sets.map(st=>'<span class="num'+(st===bts?" pr":"")+'">'+L(setVal(x.e,st))+'</span>').join("")+'</div></div>').join("");
   return s+'<div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div></div>';
 }
 
@@ -5058,7 +5099,8 @@ document.addEventListener("click",e=>{
     case "sleepStep":{const d=ensureDay(S.cur);let v=Number.isFinite(d.sleep)?d.sleep:7;if(Number.isFinite(d.sleep))v+= +b.dataset.n;v=Math.max(0,Math.min(16,v));d.sleep=v;saveDay(S.cur);render();break}
     case "sugg":{const n=b.dataset.n;const ex=S.habits.find(h=>h.name===n&&!h.archived);if(!ex){addHabit(n,[]);render()}break}
     case "newHabit":openHabit(null);break;
-    case "woStart":startWo(id);break;
+    case "woStart":if(S.gym.mc&&!activeWo()&&findG(id)&&findG(id).ex.length){openSheet(mcAskHTML(id),null);break}startWo(id);break;
+    case "mcPick":{const v=+b.dataset.v;if(b.dataset.id){closeSheet();startWo(b.dataset.id,v)}break}
     case "wgNew":openWg(null);break;
     case "wgEdit":{const g=findG(id);if(g)openWg(g);break}
     case "wgMove":{const i=S.gym.groups.findIndex(x=>x.id===id),j=i+(+b.dataset.n);if(i>=0&&j>=0&&j<S.gym.groups.length){const t2=S.gym.groups[i];S.gym.groups[i]=S.gym.groups[j];S.gym.groups[j]=t2;saveConfig();render();openWg(t2)}break}
@@ -5069,9 +5111,24 @@ document.addEventListener("click",e=>{
     case "exDel":{if(confirmArm[a+id]){const g=findG(b.dataset.g);if(g){g.ex=g.ex.filter(x=>x.id!==id);saveConfig()}closeSheet();render();delete confirmArm[a+id]}else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف التمرين"},4000)}break}
     case "gymSet":openGymSet();break;
     case "cdGo":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei];if(!e)break;if(!e.sets.length)e.sets.push({w:"",r:"",done:false});
-      const old=woRuns(w);w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));if(old.length)ntCardioStop(old);const st=e.sets[0];st.done=false;st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();ntCardioStart(e,st);CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();break}
+      const old=woRuns(w);w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));if(old.length)ntCardioStop(old);const st=e.sets[0];st.done=false;CD_BASE.forEach(k=>delete st[k]);st.run=Date.now()+TM_CD*1000;CDP=null;unlockAudio();stopRest();ntCardioStart(e,st);CD_N=TM_CD;tones(SND[sndKey()].tick);wakeSync(true);saveWo(w.id);render();break}
+    case "cdPause":case "cdAdj":case "cdSkip":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei],st=e&&e.sets[0];if(!st||!st.run)break;
+      const c=cdCfg(e),r0=st.run,now=Date.now();if(!st.pz&&st.run>now)break;const x0=cdState(st,c);if(!x0||x0.end)break;
+      if(a==="cdPause"&&!st.pz){st.pz=now;ntCardioStop([r0]);CDP=null;saveWo(w.id);render();break}
+      const pz=!!st.pz&&a!=="cdPause";if(!cdRebase(st,c,now,now))break;
+      if(a==="cdAdj"){const l=Math.max(1,st.l0+(+b.dataset.n));st.pl=Math.max(l,st.pl+(l-st.l0));st.l0=l}
+      if(a==="cdSkip")st.l0=0;
+      if(pz)st.pz=now;ntCardioStop([r0]);if(!pz)ntCardioStart(e,st);CDP=null;unlockAudio();saveWo(w.id);render();break}
+    case "cdRounds":{const w=activeWo(),ei=+b.dataset.e,e=w&&w.ex[ei],st=e&&e.sets[0];if(!st||!st.run)break;const c=cdCfg(e),x=cdState(st,c);if(!x||x.cd||x.end)break;
+      openSheet('<h2>عدد الدورات</h2><form class="f" id="cdn-form" autocomplete="off"><div class="fld"><label for="cdn-n">عدد الدورات</label><input class="ltr" id="cdn-n" name="n" type="number" inputmode="numeric" min="'+x.round+'" max="200" step="1" value="'+(c.n||"")+'" placeholder="مفتوح" style="max-width:140px"><span class="lbl">أنت الآن في الدورة '+L(x.round)+'. فارغ يعني مفتوح حتى تضغط إيقاف. يتغير لهذه الجلسة فقط، والقالب يبقى كما هو.</span></div><p class="err" id="cdn-err" hidden></p>'+
+        '<div class="row" style="gap:8px"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>',fd=>{
+        const v=String(fd.get("n")||"").trim(),n=v===""?0:parseInt(v,10),w2=activeWo(),e2=w2&&w2.ex[ei],s2=e2&&e2.sets[0];if(!s2||!s2.run){closeSheet();return}
+        const x2=cdState(s2,cdCfg(e2));if(!x2||x2.end){closeSheet();return}
+        if(!Number.isFinite(n)||n<0||n>200||(n&&n<x2.round)){const er=$("#cdn-err");er.textContent="العدد من "+x2.round+" إلى 200، أو اتركه فارغاً.";er.hidden=false;return}
+        const r0=s2.run,now=Date.now(),pz=!!s2.pz;if(!cdRebase(s2,cdCfg(e2),now,now)){closeSheet();return}e2.cn=n;if(pz)s2.pz=now;
+        ntCardioStop([r0]);if(!pz)ntCardioStart(e2,s2);CDP=null;saveWo(w2.id);closeSheet();render()});break}
     case "cdStop":{const w=activeWo();if(w)cdStop(w,+b.dataset.e,false);break}
-    case "cdRedo":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(!st)break;if(confirmArm[a]){delete confirmArm[a];ntCardioStop();st.done=false;st.r="";["ws","rs","pw","t"].forEach(k=>delete st[k]);saveWo(w.id);render()}else{confirmArm[a]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a];if(b.isConnected)b.textContent="إلغاء النتيجة والإعادة"},4000)}break}
+    case "cdRedo":{const w=activeWo(),e=w&&w.ex[+b.dataset.e],st=e&&e.sets[0];if(!st)break;if(confirmArm[a]){delete confirmArm[a];ntCardioStop();st.done=false;st.r="";["ws","rs","pw","t"].concat(CD_BASE).forEach(k=>delete st[k]);saveWo(w.id);render()}else{confirmArm[a]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a];if(b.isConnected)b.textContent="إلغاء النتيجة والإعادة"},4000)}break}
     case "setTime":{const w=activeWo();if(!w)break;const ei=+b.dataset.e,si=+b.dataset.s,ex=w.ex[ei],st=ex&&ex.sets[si];if(!st)break;
       if(!st.run&&!st.done&&w.ex.some(x=>isCd(x)&&x.sets.some(q=>q.run))){showBanner("أوقف الكارديو أولاً.");break}
       if(st.done){st.done=false;delete st.t}
@@ -5081,7 +5138,7 @@ document.addEventListener("click",e=>{
       else{w.ex.forEach(x=>x.sets.forEach(q=>{if(q.run)delete q.run}));st.run=Date.now()+TM_CD*1000;unlockAudio();stopRest();CD_N=TM_CD;tones(SND[sndKey()].tick)}
       saveWo(w.id);render();break}
     case "setDone":{const w=activeWo();if(!w)break;const ei=+b.dataset.e,si=+b.dataset.s,ex=w.ex[ei],st=ex&&ex.sets[si];if(!st)break;
-      if(!st.done){const prev=prevSets(ex.eid,ex.name,woT0(w)),sg=suggestEx(w,ex),p=lastSet(prev,si)||(sg&&sg.sets[si]),wi=$("#ws-"+ei+"-"+si+"-w"),ri=$("#ws-"+ei+"-"+si+"-r");
+      if(!st.done){const prev=prevSets(ex.eid,ex.name,woT0(w)),sg=suggestEx(w,ex),p=(mcLow(w)&&sg&&sg.sets[si])||lastSet(prev,si)||(sg&&sg.sets[si]),wi=$("#ws-"+ei+"-"+si+"-w"),ri=$("#ws-"+ei+"-"+si+"-r");
         if(wi&&wi.value!=="")st.w=wi.value;if(ri&&ri.value!=="")st.r=ri.value;
         if(st.w===""&&p)st.w=String(p.w);if(st.r===""&&p)st.r=String(p.r);
         if(st.r===""||!(+st.r>0)){if(ri){ri.classList.add("need");ri.focus()}clickForce=false;break}
@@ -5157,7 +5214,7 @@ document.addEventListener("click",e=>{
     case "woFinish":{const w=activeWo();if(w)openSheet(woFinHTML(w),null);break}
     case "woFinGo":{const w=activeWo();if(!w){closeSheet();break}const n=woSets(w);closeSheet();
       ntCardioStop(woRuns(w));if(!n){delete S.wos[w.id];saveWo(w.id);stopRest();render();break}
-      w.ex=w.ex.map(x=>Object.assign({},x,{sets:x.sets.filter(q=>q.done)})).filter(x=>x.sets.length);w.end=new Date().toISOString();saveWo(w.id);stopRest();unlockAudio();sndFinish();markTraining(w.date);S.gsel=w.id;render();window.scrollTo(0,0);break}
+      w.ex=w.ex.map(x=>Object.assign({},x,{sets:x.sets.filter(q=>q.done)})).filter(x=>x.sets.length);w.end=new Date(woLastAct(w)||Date.now()).toISOString();saveWo(w.id);stopRest();unlockAudio();sndFinish();markTraining(w.date);S.gsel=w.id;render();window.scrollTo(0,0);break}
     case "woCancel":{const w=activeWo();if(!w)break;if(confirmArm.woC){delete confirmArm.woC;ntCardioStop(woRuns(w));delete S.wos[w.id];saveWo(w.id);stopRest();render()}else{confirmArm.woC=1;b.textContent="اضغط مرة أخرى لحذف الجلسة";setTimeout(()=>{delete confirmArm.woC;if(b.isConnected)b.textContent="إلغاء الجلسة"},4000)}break}
     case "woAddEx":openAddEx();break;
     case "woView":{const w=S.wos[id];if(w)openSheet(woDetailHTML(w),null);break}
