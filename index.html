@@ -1831,7 +1831,7 @@ function curve(box,o){
   }
   if(o.avg&&o.avg.length>1)s+='<polyline class="ln '+(o.avgCls||"w")+'" points="'+o.avg.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ")+'"/>';
   const r=3.2;
-  pts.forEach(p=>{if(p.star)s+='<circle class="stardot" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+(r+2.6)+'"/>';else if(p.mark)s+='<circle class="notedot" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+(r+2.2)+'"/>';else s+='<circle class="dot a" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+r+'"/>'});
+  if(!o.noDots)pts.forEach(p=>{if(p.star)s+='<circle class="stardot" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+(r+2.6)+'"/>';else if(p.mark)s+='<circle class="notedot" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+(r+2.2)+'"/>';else s+='<circle class="dot a" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+r+'"/>'});
   const sp=pts.find(p=>p.k===o.sel);if(sp)s+='<circle class="selring" cx="'+X(sp.i).toFixed(1)+'" cy="'+Y(sp.v).toFixed(1)+'" r="'+(r+6)+'"/>';
   s+='</svg>';
   box.innerHTML='<div class="cv">'+ax+'<div class="cv-scroll"><div class="mem-svg">'+s+'<div class="tip" hidden></div>'+(pts.length?"":'<div class="mem-empty">'+esc(o.empty||"لا توجد بيانات في هذه الفترة.")+'</div>')+'</div></div></div>';
@@ -1871,6 +1871,7 @@ const hLabel=v=>Number.isFinite(v)?L(signed(Math.round(v),0))+" · "+hWord(v):"�
 const F_LIST=mkFmt({weekday:"long",day:"numeric",month:"long",year:"numeric"});
 const fList=k=>fLong(k);
 S.mem={sel:todayK(),range:defRange(),q:"",f:"all",y:""};
+S.mem.dots=(()=>{try{return localStorage.getItem("dt-memdots")!=="0"}catch(e){return true}})();
 const memRangeStart=()=>rangeStartFor(S.mem.range,d=>Number.isFinite(getHappy(d))||!!(d&&d.note));
 function setHappy(k,v){const d=ensureDay(k);if(v===null)delete d.happy;else d.happy=Math.max(-100,Math.min(100,Math.round(v)));delete d.mood;saveDay(k)}
 function setNote(k,txt){const d=ensureDay(k);if(txt.trim())d.note=txt;else{delete d.note;delete d.nimp}saveDay(k)}
@@ -1878,7 +1879,7 @@ function drawMemChart(){
   const box=$("#mem-chart");if(!box)return;
   const t=todayK(),st=memRangeStart(),n=diffD(st,t),pts=[];
   for(let i=0;i<=n;i++){const k=addD(st,i),d=S.days[k],v=getHappy(d);if(Number.isFinite(v))pts.push({i:i,k:k,v:v,mark:!!(d&&(d.note||auN(d))),star:!!(d&&d.star)})}
-  curve(box,{st:st,n:n,pts:pts,avg:n>45?rolling(pts.map(p=>[p.i,p.v]),7):null,avgCls:"k",yMin:-100,yMax:100,yTicks:[[-100,"-100"],[-50,"-50"],[0,"0"],[50,"+50"],[100,"+100"]],zero:0,area:0,sel:S.mem.sel,label:"منحني المزاج اليومي",
+  curve(box,{st:st,n:n,pts:pts,noDots:!S.mem.dots,avg:n>45?rolling(pts.map(p=>[p.i,p.v]),7):null,avgCls:"k",yMin:-100,yMax:100,yTicks:[[-100,"-100"],[-50,"-50"],[0,"0"],[50,"+50"],[100,"+100"]],zero:0,area:0,sel:S.mem.sel,label:"منحني المزاج اليومي",
     empty:"لا توجد قيم في هذه الفترة. حدّد مزاج أي يوم من المحرر أدناه.",
     tip:p=>{const d=S.days[p.k]||{};return tipHead(p.k,L(signed(p.v,0)))+(d.note?'<span class="ex" dir="rtl">'+esc(d.note.length>90?d.note.slice(0,90)+"…":d.note)+'</span>':"")},
     onPick:k=>{S.mem.sel=k;refreshMemEditor()}});
@@ -2123,8 +2124,8 @@ function memImpGo(){const P=MEM_IMP&&MEM_IMP.p;if(!P)return;let n=0,first=null;
 
 function vMem(){
   return '<section class="sec-h"><h2 style="font-family:var(--f-display);font-weight:500;font-size:22px">الذكريات</h2></section>'+
-  '<section class="panel sec"><div class="sec-h" style="flex-wrap:wrap">'+rangeChips("memRange",S.mem.range)+'<span class="lbl">اضغط على أي يوم لتحديده'+(S.mem.range!=="30"?"، واسحب المنحني يميناً ويساراً":"")+'</span></div>'+
-  '<div id="mem-chart" class="chart"></div><div class="legend">'+(S.mem.range!=="30"?'<span><i class="lg-avg"></i>متوسط 7 أيام</span>':"")+'<span><i class="lg-note"></i>يوم فيه ذكرى مكتوبة</span><span><i class="lg-star"></i>يوم مميز</span><span><i style="background:var(--muted)"></i>الصفر</span></div></section>'+yearHTML()+
+  '<section class="panel sec"><div class="sec-h" style="flex-wrap:wrap">'+rangeChips("memRange",S.mem.range)+'<button class="btn sm" data-act="memDots" aria-pressed="'+S.mem.dots+'">'+(S.mem.dots?"إخفاء الدوائر":"إظهار الدوائر")+'</button><span class="lbl">اضغط على أي يوم لتحديده'+(S.mem.range!=="30"?"، واسحب المنحني يميناً ويساراً":"")+'</span></div>'+
+  '<div id="mem-chart" class="chart"></div><div class="legend">'+(S.mem.range!=="30"?'<span><i class="lg-avg"></i>متوسط 7 أيام</span>':"")+''+(S.mem.dots?'<span><i class="lg-note"></i>يوم فيه ذكرى مكتوبة</span><span><i class="lg-star"></i>يوم مميز</span>':"")+'<span><i style="background:var(--muted)"></i>الصفر</span></div></section>'+yearHTML()+
   '<div class="cols">'+memEditorHTML()+'<section class="sec"><div class="sec-h"><div class="mtabs" role="group" aria-label="القائمة"><button class="btn sm'+(S.mem.f!=="star"?" pri":"")+'" data-act="memF" data-f="all">الذكريات المكتوبة</button><button class="btn sm'+(S.mem.f==="star"?" pri":"")+'" data-act="memF" data-f="star">★ الأيام المميزة (<span id="mem-nstar" class="num">0</span>)</button></div></div><div class="row" style="gap:6px;margin-bottom:6px"><button class="btn sm" data-act="memImp">استيراد ذكريات من نص</button></div><input id="mem-q" class="keep search" type="search" placeholder="ابحث في ذكرياتك" value="'+esc(S.mem.q)+'" aria-label="بحث"><div id="mem-list" class="mlist"></div></section></div>';
 }
 
@@ -5324,6 +5325,7 @@ document.addEventListener("click",e=>{
       setTimeout(()=>{delete confirmArm[a+t];if(b.isConnected){b.classList.remove("armed");if(st&&st.dataset.o)st.textContent=st.dataset.o}},4000);break}
     case "toMem":S.mem.sel=S.cur;if(S.cur<memRangeStart())S.mem.range="all";S.tab="memories";try{localStorage.setItem("dt-tab",S.tab)}catch(er){}render(true);window.scrollTo(0,0);break;
     case "memRange":S.mem.range=b.dataset.r;render(true);break;
+    case "memDots":S.mem.dots=!S.mem.dots;try{localStorage.setItem("dt-memdots",S.mem.dots?"1":"0")}catch(e){}render(true);break;
     case "memImp":openSheet(memImpHTML(),memImpSubmit);break;
     case "memImpBack":card.innerHTML=memImpHTML();sheetSubmit=memImpSubmit;break;
     case "memImpGo":memImpGo();break;
