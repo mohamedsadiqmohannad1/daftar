@@ -388,6 +388,8 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .ygrid i.ysel{outline:2px solid var(--warm);outline-offset:1px}
 .ym,.yd{font-family:var(--f-num);font-size:9px;color:var(--muted);text-align:center;line-height:1}
 .ym{align-self:center}
+.ygrid.tall{grid-template-columns:18px repeat(12,minmax(0,1fr));gap:3px;min-width:0;padding:3px}
+.ygrid.tall i{border-radius:4px}.ygrid.tall .yd{font-size:11px;padding-bottom:2px}.ygrid.tall .ym{font-size:10px}
 .legend i.lgsq{width:10px;height:10px;border-radius:2px}
 @media (max-width:420px){.three{grid-template-columns:1fr 1fr}.garow{grid-template-columns:minmax(80px,1fr) 1.4fr 40px 34px;gap:8px}}
 
@@ -552,6 +554,8 @@ nav.tabs button{font-size:11px}
 .rng button{border:0;background:transparent;border-radius:7px;padding:5px 11px;font-size:13px;color:var(--muted)}
 .rng button.on{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
 .mem-svg{position:relative;width:max-content}
+.cv{display:flex;align-items:flex-start}.cv-ax{flex:none;display:block}.cv-scroll{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
+.ln.k{stroke:var(--ink);stroke-width:2.2;opacity:.75;fill:none}.legend i.lg-avg{width:16px;height:3px;border-radius:2px;background:var(--ink);opacity:.75}
 .zero{stroke:var(--muted);stroke-width:1;opacity:.6}
 .ln.z0{stroke:var(--muted);opacity:.5;stroke-width:1}
 .selln{stroke:var(--warm);stroke-width:1;stroke-dasharray:3 3}
@@ -1803,12 +1807,18 @@ function rangeStartFor(r,has){
 const defRange=()=>"30";
 
 /* generic interactive daily curve: o={st,n,pts:[{i,k,v,mark}],yMin,yMax,yTicks,zero,area,faint:[[i,v]],avg:[[i,v]],sel,tip(p),onPick(k),empty,thin} */
+const CV_DPX=7;
 function curve(box,o){
-  const W=Math.max(260,Math.floor(box.clientWidth)),H=W<520?230:290,P={l:46,r:14,t:14,b:28},iw=W-P.l-P.r,ih=H-P.t-P.b;
+  // at least CV_DPX px per day: long ranges scroll sideways (opening on the selected day or today) instead of squeezing
+  const sc0=box.querySelector(".cv-scroll"),keep=sc0&&box._cv===o.st+"|"+o.n?sc0.scrollLeft:null;
+  const BW=Math.max(260,Math.floor(box.clientWidth)),AX=44,H=BW<520?240:290,P={l:10,r:14,t:14,b:28},
+    W=Math.max(BW-AX,Math.round(Math.max(1,o.n)*CV_DPX)+P.l+P.r),iw=W-P.l-P.r,ih=H-P.t-P.b;
   const n=Math.max(1,o.n),X=i=>P.l+i/n*iw,Y=v=>P.t+(o.yMax-v)/(o.yMax-o.yMin)*ih,pts=o.pts;
   const t=todayK();
   let s='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(o.label||"")+'">';
-  o.yTicks.forEach(tk=>{s+='<line class="'+(o.zero!=null&&tk[0]===o.zero?"zero":"grid")+'" x1="'+P.l+'" x2="'+(W-P.r)+'" y1="'+Y(tk[0]).toFixed(1)+'" y2="'+Y(tk[0]).toFixed(1)+'"/><text class="ax" x="'+(P.l-6)+'" y="'+(Y(tk[0])+4).toFixed(1)+'" text-anchor="end">'+esc(tk[1])+'</text>'});
+  let ax='<svg class="cv-ax" width="'+AX+'" height="'+H+'" aria-hidden="true">';
+  o.yTicks.forEach(tk=>{s+='<line class="'+(o.zero!=null&&tk[0]===o.zero?"zero":"grid")+'" x1="0" x2="'+(W-P.r)+'" y1="'+Y(tk[0]).toFixed(1)+'" y2="'+Y(tk[0]).toFixed(1)+'"/>';ax+='<text class="ax" x="'+(AX-6)+'" y="'+(Y(tk[0])+4).toFixed(1)+'" text-anchor="end">'+esc(tk[1])+'</text>'});
+  ax+='</svg>';
   const cnt=Math.max(1,Math.min(n,Math.floor(iw/72)));
   for(let j=0;j<=cnt;j++){const i=Math.round(j*n/cnt),anc=j===0?"start":j===cnt?"end":"middle";s+='<text class="ax" x="'+X(i).toFixed(1)+'" y="'+(H-8)+'" text-anchor="'+anc+'">'+fNum(addD(o.st,i))+'</text>'}
   const si=o.sel?diffD(o.st,o.sel):-1;
@@ -1819,13 +1829,15 @@ function curve(box,o){
     if(o.area!=null)s+='<path class="area" d="M'+X(pts[0].i).toFixed(1)+' '+Y(o.area).toFixed(1)+pts.map(p=>' L'+X(p.i).toFixed(1)+' '+Y(p.v).toFixed(1)).join("")+' L'+X(pts[pts.length-1].i).toFixed(1)+' '+Y(o.area).toFixed(1)+' Z"/>';
     s+='<polyline class="ln a'+(o.thin?" thin":"")+'" points="'+pts.map(p=>X(p.i).toFixed(1)+","+Y(p.v).toFixed(1)).join(" ")+'"/>';
   }
-  if(o.avg&&o.avg.length>1)s+='<polyline class="ln w" points="'+o.avg.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ")+'"/>';
-  const r=n>200?2:n>100?2.6:3.2;
+  if(o.avg&&o.avg.length>1)s+='<polyline class="ln '+(o.avgCls||"w")+'" points="'+o.avg.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ")+'"/>';
+  const r=3.2;
   pts.forEach(p=>{if(p.star)s+='<circle class="stardot" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+(r+2.6)+'"/>';else if(p.mark)s+='<circle class="notedot" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+(r+2.2)+'"/>';else s+='<circle class="dot a" cx="'+X(p.i).toFixed(1)+'" cy="'+Y(p.v).toFixed(1)+'" r="'+r+'"/>'});
   const sp=pts.find(p=>p.k===o.sel);if(sp)s+='<circle class="selring" cx="'+X(sp.i).toFixed(1)+'" cy="'+Y(sp.v).toFixed(1)+'" r="'+(r+6)+'"/>';
   s+='</svg>';
-  box.innerHTML='<div class="mem-svg">'+s+'<div class="tip" hidden></div>'+(pts.length?"":'<div class="mem-empty">'+esc(o.empty||"لا توجد بيانات في هذه الفترة.")+'</div>')+'</div>';
-  const svg=box.querySelector("svg"),tip=box.querySelector(".tip");
+  box.innerHTML='<div class="cv">'+ax+'<div class="cv-scroll"><div class="mem-svg">'+s+'<div class="tip" hidden></div>'+(pts.length?"":'<div class="mem-empty">'+esc(o.empty||"لا توجد بيانات في هذه الفترة.")+'</div>')+'</div></div></div>';
+  const svg=box.querySelector(".cv-scroll svg"),tip=box.querySelector(".tip"),scr=box.querySelector(".cv-scroll");
+  box._cv=o.st+"|"+o.n;
+  if(scr.scrollWidth>scr.clientWidth+2){if(keep!=null)scr.scrollLeft=keep;else scr.scrollLeft=Math.max(0,(si>=0&&si<=n?X(si)+scr.clientWidth*.3:W)-scr.clientWidth)}
   const near=ev=>{const rc=svg.getBoundingClientRect(),x=(ev.clientX-rc.left)*(W/rc.width);let best=null,bd=1e9;
     pts.forEach(p=>{const dx=Math.abs(X(p.i)-x);if(dx<bd){bd=dx;best=p}});
     const di=Math.max(0,Math.min(n,Math.round((x-P.l)/iw*n)));return {p:bd<=16?best:null,k:addD(o.st,di)}};
@@ -1866,7 +1878,7 @@ function drawMemChart(){
   const box=$("#mem-chart");if(!box)return;
   const t=todayK(),st=memRangeStart(),n=diffD(st,t),pts=[];
   for(let i=0;i<=n;i++){const k=addD(st,i),d=S.days[k],v=getHappy(d);if(Number.isFinite(v))pts.push({i:i,k:k,v:v,mark:!!(d&&(d.note||auN(d))),star:!!(d&&d.star)})}
-  curve(box,{st:st,n:n,pts:pts,yMin:-100,yMax:100,yTicks:[[-100,"-100"],[-50,"-50"],[0,"0"],[50,"+50"],[100,"+100"]],zero:0,area:0,sel:S.mem.sel,label:"منحني المزاج اليومي",
+  curve(box,{st:st,n:n,pts:pts,avg:n>45?rolling(pts.map(p=>[p.i,p.v]),7):null,avgCls:"k",yMin:-100,yMax:100,yTicks:[[-100,"-100"],[-50,"-50"],[0,"0"],[50,"+50"],[100,"+100"]],zero:0,area:0,sel:S.mem.sel,label:"منحني المزاج اليومي",
     empty:"لا توجد قيم في هذه الفترة. حدّد مزاج أي يوم من المحرر أدناه.",
     tip:p=>{const d=S.days[p.k]||{};return tipHead(p.k,L(signed(p.v,0)))+(d.note?'<span class="ex" dir="rtl">'+esc(d.note.length>90?d.note.slice(0,90)+"…":d.note)+'</span>':"")},
     onPick:k=>{S.mem.sel=k;refreshMemEditor()}});
@@ -2111,8 +2123,8 @@ function memImpGo(){const P=MEM_IMP&&MEM_IMP.p;if(!P)return;let n=0,first=null;
 
 function vMem(){
   return '<section class="sec-h"><h2 style="font-family:var(--f-display);font-weight:500;font-size:22px">الذكريات</h2></section>'+
-  '<section class="panel sec"><div class="sec-h" style="flex-wrap:wrap">'+rangeChips("memRange",S.mem.range)+'<span class="lbl">اضغط على أي يوم لتحديده</span></div>'+
-  '<div id="mem-chart" class="chart"></div><div class="legend"><span><i class="lg-note"></i>يوم فيه ذكرى مكتوبة</span><span><i class="lg-star"></i>يوم مميز</span><span><i style="background:var(--muted)"></i>الصفر</span></div></section>'+yearHTML()+
+  '<section class="panel sec"><div class="sec-h" style="flex-wrap:wrap">'+rangeChips("memRange",S.mem.range)+'<span class="lbl">اضغط على أي يوم لتحديده'+(S.mem.range!=="30"?"، واسحب المنحني يميناً ويساراً":"")+'</span></div>'+
+  '<div id="mem-chart" class="chart"></div><div class="legend">'+(S.mem.range!=="30"?'<span><i class="lg-avg"></i>متوسط 7 أيام</span>':"")+'<span><i class="lg-note"></i>يوم فيه ذكرى مكتوبة</span><span><i class="lg-star"></i>يوم مميز</span><span><i style="background:var(--muted)"></i>الصفر</span></div></section>'+yearHTML()+
   '<div class="cols">'+memEditorHTML()+'<section class="sec"><div class="sec-h"><div class="mtabs" role="group" aria-label="القائمة"><button class="btn sm'+(S.mem.f!=="star"?" pri":"")+'" data-act="memF" data-f="all">الذكريات المكتوبة</button><button class="btn sm'+(S.mem.f==="star"?" pri":"")+'" data-act="memF" data-f="star">★ الأيام المميزة (<span id="mem-nstar" class="num">0</span>)</button></div></div><div class="row" style="gap:6px;margin-bottom:6px"><button class="btn sm" data-act="memImp">استيراد ذكريات من نص</button></div><input id="mem-q" class="keep search" type="search" placeholder="ابحث في ذكرياتك" value="'+esc(S.mem.q)+'" aria-label="بحث"><div id="mem-list" class="mlist"></div></section></div>';
 }
 
@@ -2172,13 +2184,15 @@ function vWeight(){
 }
 /* ---------- year in colours ---------- */
 S.yr={mode:"mood",year:new Date().getFullYear()};
+const yTall=()=>window.innerWidth<600;
 function drawYear(){
   const box=$("#yp");if(!box)return;
-  const t=todayK(),Y=S.yr.year;let s='<div class="ygrid" dir="ltr"><span></span>';
-  for(let d=1;d<=31;d++)s+='<span class="yd">'+(d%5===0||d===1?d:"")+'</span>';
-  for(let m=1;m<=12;m++){
-    s+='<span class="ym">'+m+'</span>';
-    for(let d=1;d<=31;d++){
+  const t=todayK(),Y=S.yr.year,tr=yTall();let s='<div class="ygrid'+(tr?" tall":"")+'" dir="ltr"><span></span>';
+  if(tr){for(let m=1;m<=12;m++)s+='<span class="yd">'+m+'</span>'}else for(let d=1;d<=31;d++)s+='<span class="yd">'+(d%5===0||d===1?d:"")+'</span>';
+  const cells=[];for(let a=1;a<=(tr?31:12);a++){cells.push([a,null]);for(let b=1;b<=(tr?12:31);b++)cells.push([tr?b:a,tr?a:b])}
+  for(const [m0,d0] of cells){
+    if(d0===null){s+='<span class="ym">'+(tr?(m0%5===0||m0===1?m0:""):m0)+'</span>';continue}
+    {const m=m0,d=d0;
       const dt=new Date(Y,m-1,d,12);if(dt.getMonth()!==m-1){s+='<i class="x"></i>';continue}
       const k=keyOf(dt);let st="",cls="";
       if(k>t)cls="f";
@@ -2202,7 +2216,7 @@ function yearHTML(){
     (yl.length>1?'<div class="rng" role="group" aria-label="السنة">'+yl.map(y=>'<button data-act="ypYear" data-r="'+y+'" class="'+(S.yr.year===y?"on":"")+'">'+y+'</button>').join("")+'</div>':"")+'</div></div>'+
     '<div id="yp" class="chart"></div>'+
     '<div class="legend">'+(S.yr.mode==="mood"?'<span><i class="lgsq" style="background:var(--bad)"></i>سيئ</span><span><i class="lgsq" style="background:color-mix(in srgb,var(--accent) 18%,var(--miss))"></i>عادي</span><span><i class="lgsq" style="background:var(--accent)"></i>جيد</span>':PTS_BIN.map(x=>'<span><i class="lgsq" style="background:'+ptsCol(x[0]-.001)+'"></i>'+x[3].replace(/[\d–%]*\d[\d–%]*/g,m=>L(m))+'</span>').join(""))+
-    '<span><i class="lgsq" style="background:var(--off);box-shadow:inset 0 0 0 1px var(--line)"></i>بلا تسجيل</span><span>كل صف شهر، وكل عمود يوم من الشهر. اضغط يوماً لفتحه.</span></div></section>';
+    '<span><i class="lgsq" style="background:var(--off);box-shadow:inset 0 0 0 1px var(--line)"></i>بلا تسجيل</span><span>'+(yTall()?"كل عمود شهر، وكل صف يوم من الشهر":"كل صف شهر، وكل عمود يوم من الشهر")+'. اضغط يوماً لفتحه.</span></div></section>';
 }
 
 /* ---------- weight goal ---------- */
