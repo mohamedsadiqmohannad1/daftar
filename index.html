@@ -565,6 +565,7 @@ nav.tabs button{font-size:11px}
 .legend i.lg-star{width:10px;height:10px;border-radius:50%;background:var(--warm)}
 .mstar{color:var(--warm)}
 .btn.star-on{color:var(--warm);border-color:var(--warm)}
+.me-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin:0 0 10px;border:1px dashed var(--warm);border-radius:12px;font-weight:600}.me-ask[hidden]{display:none}
 .mtabs{display:flex;gap:6px;flex-wrap:wrap}
 .voice{align-items:center}
 .rec-dot{width:10px;height:10px;border-radius:50%;background:var(--bad);animation:recb 1s ease-in-out infinite}
@@ -1903,8 +1904,10 @@ function drawMemList(){
     return '<button class="mitem'+(k===S.mem.sel?" sel":"")+'" data-act="memPick" data-k="'+k+'"><span class="mh"><span class="md">'+(d.star?'<span class="mstar" aria-label="يوم مميز">★ </span>':"")+esc(fList(k))+'</span><span class="pill '+(!Number.isFinite(v)?"nodata":v>20?"ok":v<-20?"behind":"nodata")+'">'+(Number.isFinite(v)?L(signed(v,0)):"–")+'</span></span><span class="mt">'+(auN(d)?'<span class="lbl">🎙 '+(auN(d)===1?"تسجيل صوتي":auN(d)===2?"تسجيلان":auN(d)+" تسجيلات")+'</span> ':"")+(d.note?esc(d.note):auN(d)?"":'<span class="muted">بلا ذكرى مكتوبة</span>')+'</span></button>'}).join("")
     :'<p class="muted small" style="margin:0">'+(q?(st?"لا يوجد يوم مميز ذكراه تحتوي هذا النص.":"لا توجد ذكرى تحتوي هذا النص."):st?"لم تحدّد أي يوم مميز بعد. افتح أي يوم واضغط «يوم مميز».":"لم تكتب أي ذكرى بعد. اختر يوماً من المنحني واكتب ما حدث فيه.")+'</p>');
 }
+const memAsk=d=>!!d&&!d.star&&!d.ns&&!d.nimp&&!!((typeof d.note==="string"&&d.note.trim())||auN(d));
 function syncMemEditor(){
   const d=S.days[S.mem.sel]||{},v=getHappy(d);
+  const ak=$("#me-ask");if(ak)ak.hidden=!(memAsk(d)&&document.activeElement!==$("#me-note"));
   const cb=document.querySelector("[data-act=memClearVal]");if(cb)cb.hidden=!Number.isFinite(v);
   const db=document.querySelector("[data-act=memDel]");if(db)db.hidden=!(Number.isFinite(v)||d.note||d.star);
   const lab=$("#me-val");if(lab)lab.innerHTML=hLabel(v);
@@ -1998,7 +2001,8 @@ function memEditorHTML(){
     '<div class="scale" dir="ltr"><span>-100</span><span>0</span><span>+100</span></div>'+
     '<div class="row"><input id="me-num" class="keep ltr numin" type="number" min="-100" max="100" step="1" inputmode="numeric" placeholder="من -100 إلى 100" value="'+(Number.isFinite(v)?Math.round(v):"")+'" aria-label="قيمة المزاج بالأرقام">'+
       '<button class="btn sm" data-act="memClearVal"'+(Number.isFinite(v)?"":" hidden")+'>مسح القيمة</button></div>'+
-    '<div class="fld"><label for="me-note">ماذا حدث في هذا اليوم؟</label><textarea id="me-note" class="keep" rows="7" placeholder="اكتب ما تريد تذكّره عن هذا اليوم">'+esc(d.note||"")+'</textarea></div>'+voiceHTML(k,d)+
+    '<div class="fld"><label for="me-note">ماذا حدث في هذا اليوم؟</label><textarea id="me-note" class="keep" rows="7" placeholder="اكتب ما تريد تذكّره عن هذا اليوم">'+esc(d.note||"")+'</textarea></div>'+
+    '<div class="me-ask" id="me-ask"'+(memAsk(d)?"":" hidden")+'><span>كان هذا اليوم مميزاً؟</span><button class="btn sm star-on" data-act="memAskY">★ نعم، مميز</button><button class="btn sm" data-act="memAskN">لا</button></div>'+voiceHTML(k,d)+
     '<div class="row" style="justify-content:space-between"><span class="lbl">'+(d.nimp?"ذكرى مستوردة: تُحفظ تعديلاتك تلقائياً، ولا تضيف نقاطاً لهذا اليوم":"يُحفظ تلقائياً أثناء الكتابة، وكتابة ذكرى اليوم تضيف "+AUTO_PTS+" نقاط لهذا اليوم")+'</span>'+'<button class="btn sm danger" data-act="memDel"'+((Number.isFinite(v)||d.note||d.star||auN(d))?"":" hidden")+'>حذف ذكرى هذا اليوم</button></div>'+
   '</section>';
 }
@@ -5330,6 +5334,7 @@ document.addEventListener("click",e=>{
     case "memImpBack":card.innerHTML=memImpHTML();sheetSubmit=memImpSubmit;break;
     case "memImpGo":memImpGo();break;
     case "memScanStop":if(OCR_RUN){OCR_RUN.stop=true;const el=$("#mi-st");if(el)el.textContent="جارٍ الإيقاف بعد الصفحة الحالية…"}break;
+    case "memAskY":case "memAskN":{const k=S.mem.sel;if(k>todayK())break;const d=ensureDay(k);if(a==="memAskY"){d.star=1;delete d.ns}else d.ns=1;saveDay(k);refreshMemEditor();break}
     case "memStar":{const k=S.mem.sel;if(k>todayK())break;const d=ensureDay(k);if(d.star)delete d.star;else d.star=1;saveDay(k);refreshMemEditor();break}
     case "memY":S.mem.y=b.dataset.y;drawMemList();break;
     case "memF":S.mem.f=b.dataset.f==="star"?"star":"all";render(true);break;
@@ -5343,7 +5348,7 @@ document.addEventListener("click",e=>{
       auLoad(x).then(()=>{if(S.mem.sel===k){refreshMemEditor();const au=document.querySelector('#mem-ed audio[src="'+AU_URL[x.id]+'"]');if(au)au.play().catch(()=>{})}}).catch(()=>{if(b.isConnected){b.disabled=false;b.textContent="تعذّر التحميل"}});break}
     case "auDel":{const k=S.mem.sel,id=b.dataset.id;if(confirmArm[a+id]){delete confirmArm[a+id];const d=ensureDay(k),x=(d.au||[]).find(y=>y.id===id);if(x)auWipe(x);d.au=(d.au||[]).filter(y=>y.id!==id);if(!d.au.length)delete d.au;saveDay(k);refreshMemEditor();drawMemList();drawMemChart()}
       else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف"},4000)}break}
-    case "memDel":{const k=S.mem.sel;if(confirmArm[a+k]){const d=ensureDay(k);(d.au||[]).forEach(x=>auWipe(x));delete d.au;delete d.happy;delete d.note;delete d.mood;delete d.star;delete d.nimp;saveDay(k);delete confirmArm[a+k];render(true)}else{confirmArm[a+k]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+k];if(b.isConnected)b.textContent="حذف ذكرى هذا اليوم"},4000)}break}
+    case "memDel":{const k=S.mem.sel;if(confirmArm[a+k]){const d=ensureDay(k);(d.au||[]).forEach(x=>auWipe(x));delete d.au;delete d.happy;delete d.note;delete d.mood;delete d.star;delete d.ns;delete d.nimp;saveDay(k);delete confirmArm[a+k];render(true)}else{confirmArm[a+k]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+k];if(b.isConnected)b.textContent="حذف ذكرى هذا اليوم"},4000)}break}
     case "export":doExport();break;
     case "chNew":case "chAcc":case "chNo":case "chEnd":case "chLog":case "chLogDel":case "chDel":case "chEdit":chalAct(a,b);break;
     case "gtTog":gtToggle(b.dataset.k,id);break;
@@ -5499,6 +5504,7 @@ document.addEventListener("change",e=>{
   if(e.target.id==="wf-d"){const k=e.target.value;if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&k<=todayK()){S.wt.sel=k;S.wt.msg="";e.target.blur();render(true)}return}
   if(e.target.id==="me-pick"){const k=e.target.value;if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&k<=todayK()){S.mem.sel=k;if(k<memRangeStart())S.mem.range="all";e.target.blur();render(true)}}
 });
+document.addEventListener("focusout",e=>{if(e.target&&e.target.id==="me-note")setTimeout(syncMemEditor,0)});
 document.addEventListener("input",e=>{
   const id=e.target.id;
   if(id==="vc-q"){const q=e.target.value.trim().toLowerCase();document.querySelectorAll("#vc-list .vrow").forEach(r=>{r.hidden=!!q&&!r.dataset.w.includes(q)});return}
