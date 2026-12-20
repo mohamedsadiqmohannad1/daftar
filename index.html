@@ -558,6 +558,8 @@ nav.tabs button{font-size:11px}
 .cith{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--off);padding:0;cursor:pointer}
 .cith img{width:100%;height:100%;object-fit:cover;display:block}.cith img:not([src]){visibility:hidden}.cith.miss{opacity:.45}
 .ciwho{position:absolute;inset-inline-start:4px;bottom:4px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff}
+.cipaste{min-height:140px;border:2px dashed var(--line);border-radius:14px;padding:12px;margin:8px 0;outline:none;color:transparent;caret-color:transparent;overflow:hidden}
+.cipaste:focus{border-color:var(--accent)}.cipaste:empty::before{content:"الصق هنا";color:var(--muted);font-weight:600}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;max-width:min(92vw,420px);padding:10px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25);text-align:center}.toast[hidden]{display:none}
 .ciview{display:flex;flex-direction:column;align-items:center;gap:6px;margin:8px 0}.ciview img{max-width:100%;max-height:70vh;border-radius:12px}.ciview img:not([src]){display:none}
 .mstrk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
@@ -4345,6 +4347,20 @@ async function ciAdd(cid,files){const c=S.chal.find(x=>x.id===cid);if(!c||!DB||!
       const c2=S.chal.find(x=>x.id===cid);if(c2){c2.im=c2.im||[];c2.im.push({id:id,at:at})}ok++}catch(e){bad++}}
   if(ok){saveConfig();SH_LAST="";queueShare();render()}
   toast(ok?(ok===1?"رُفعت الصورة.":"رُفعت "+ok+" صور.")+(bad?" "+bad+" لم تُرفع.":""):"تعذّر رفع الصور. تأكد من الاتصال، ومن نشر قواعد قاعدة البيانات الجديدة.")}
+// images from a clipboard event or ClipboardItem list -> File[]
+function ciClipFiles(items){const out=[];[...(items||[])].forEach((it,i)=>{if(it&&it.kind==="file"&&/^image\//.test(it.type)){const f=it.getAsFile();if(f)out.push(f.name&&f.name!=="image.png"?f:new File([f],"paste-"+i+"."+(f.type.split("/")[1]||"png"),{type:f.type}))}});return out}
+async function ciPasteBtn(cid){
+  try{if(navigator.clipboard&&navigator.clipboard.read){const its=await navigator.clipboard.read(),fl=[];
+      for(const it of its){const t=it.types.find(x=>/^image\//.test(x));if(t){const bl=await it.getType(t);fl.push(new File([bl],"paste-"+fl.length+"."+(t.split("/")[1]||"png"),{type:t}))}}
+      if(fl.length){ciAdd(cid,fl);return}}}catch(e){}
+  openSheet('<h2>لصق صورة</h2><div class="cipaste" id="ci-pz" data-c="'+esc(cid)+'" contenteditable="true" role="textbox" aria-label="مكان اللصق" tabindex="0"></div>'+
+    '<p class="lbl" style="margin:0">انسخ الصورة نفسها (مثلاً «نسخ الصورة» من المتصفح أو لقطة شاشة)، ثم اضغط داخل المربع والصق بـ <bdi dir="ltr">Ctrl+V</bdi>، أو اضغط مطولاً واختر «لصق» في الهاتف.</p><p class="err" id="ci-pz-err" hidden></p>'+
+    '<button class="btn" data-act="closeSheet">إلغاء</button>',null);
+  setTimeout(()=>{const z=$("#ci-pz");if(z)z.focus()},50)}
+document.addEventListener("paste",e=>{const z=e.target&&e.target.closest&&e.target.closest("#ci-pz");if(!z)return;e.preventDefault();
+  const fl=ciClipFiles(e.clipboardData&&e.clipboardData.items);
+  if(!fl.length){const er=$("#ci-pz-err");if(er){er.textContent="ما وصلت صورة. انسخ الصورة نفسها، لا رابطها أو ملفها من مدير الملفات.";er.hidden=false}return}
+  const cid=z.dataset.c;closeSheet();ciAdd(cid,fl)});
 function ciLoad(p){if(p in CI)return;CI[p]=false;if(!DB||!DB.rawGet)return;
   DB.rawGet(p).then(x=>{CI[p]=x&&x.d?"data:"+(x.m||"image/jpeg")+";base64,"+x.d:null;ciPaint(p)}).catch(()=>{CI[p]=null;ciPaint(p)})}
 function ciPaint(p){document.querySelectorAll('[data-ci="'+p+'"]').forEach(el=>{const u=CI[p];if(el.tagName==="IMG"){if(u)el.src=u;else el.closest(".cith")&&el.closest(".cith").classList.add("miss")}})}
@@ -4367,7 +4383,7 @@ function chalCard(c){
   const ks=Object.keys(c.log||{}).filter(k=>+c.log[k]).sort().reverse();
   const log=ks.length?'<div class="chlog">'+ks.slice(0,6).map(k=>'<span><span class="lbl">'+esc(fShort(k))+'</span> <b class="num">'+L("+"+amt(c.log[k]))+'</b></span>').join("")+(ks.length>6?'<span class="lbl">و'+(ks.length-6)+' أيام أخرى</span>':"")+'</div>':"";
   const btns='<div class="row">'+(st.done?'<button class="chip-link" data-act="chDel" data-id="'+c.id+'">حذف من القائمة</button>':'<button class="btn pri sm" data-act="chLog" data-id="'+c.id+'">'+(isTq(c)?"إضافة دقائق":"تسجيل تقدّم")+'</button><button class="btn sm" data-act="chEdit" data-id="'+c.id+'">تعديل</button><button class="chip-link" data-act="chEnd" data-id="'+c.id+'">إنهاء التحدي</button>')+'</div>';
-  const pics=ciThumbs(c),addP=(c.im||[]).length<CI_MAX?'<label class="btn sm filebtn">إضافة صور<input type="file" accept="image/*" multiple data-cimg="'+c.id+'"></label>':"";
+  const pics=ciThumbs(c),addP=(c.im||[]).length<CI_MAX?'<label class="btn sm filebtn">إضافة صور<input type="file" accept="image/*" multiple data-cimg="'+c.id+'"></label><button class="btn sm" data-act="ciPaste" data-c="'+c.id+'">لصق صورة</button>':"";
   return '<article class="panel hcard chc'+(st.done?" done":"")+'">'+head+status+rows+log+pics+(addP?'<div class="row">'+addP+'</div>':"")+(st.done?"":gTimerHTML(c,"c")+(isTq(c)?'<span class="lbl" data-gq="'+c.id+'">'+esc(chTqLine(c))+'</span>':""))+btns+'</article>';
 }
 function openChalNew(){
@@ -5407,6 +5423,7 @@ document.addEventListener("click",e=>{
       else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف"},4000)}break}
     case "memDel":{const k=S.mem.sel;if(confirmArm[a+k]){const d=ensureDay(k);(d.au||[]).forEach(x=>auWipe(x));delete d.au;delete d.happy;delete d.note;delete d.mood;delete d.star;delete d.ns;delete d.nimp;saveDay(k);delete confirmArm[a+k];render(true)}else{confirmArm[a+k]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+k];if(b.isConnected)b.textContent="حذف ذكرى هذا اليوم"},4000)}break}
     case "export":doExport();break;
+    case "ciPaste":ciPasteBtn(b.dataset.c);break;
     case "ciView":{const o=b.dataset.o,id=b.dataset.i,cid=b.dataset.c,p=ciPath(o,id),mine=DB&&o===DB.uid,c=S.chal.find(x=>x.id===cid);
       const it=mine?(c&&c.im||[]).find(x=>x.id===id):((chFriendSide(c||{id:cid})||{}).im||[]).find(x=>x.id===id);
       openSheet('<h2>'+(mine?"صورتك":"صورة <bdi>"+esc(chName(o))+"</bdi>")+'</h2>'+(it&&it.at?'<p class="lbl" style="margin:0">'+esc(fLong(it.at.slice(0,10)))+' · <span class="num">'+esc(new Date(it.at).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false}))+'</span></p>':"")+
