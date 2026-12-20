@@ -554,6 +554,10 @@ nav.tabs button{font-size:11px}
 .rng button{border:0;background:transparent;border-radius:7px;padding:5px 11px;font-size:13px;color:var(--muted)}
 .rng button.on{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
 .mem-svg{position:relative;width:max-content}
+.mstrk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.mstk-i{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.mstk-i b{font-size:18px}.mstk-i.p{border-color:color-mix(in srgb,var(--good) 45%,transparent)}.mstk-i.p b{color:var(--good)}
+.mstk-i.n{border-color:color-mix(in srgb,var(--bad) 45%,transparent)}.mstk-i.n b{color:var(--bad)}.mstk-i.none{cursor:default;opacity:.7}
 .cv{display:flex;align-items:flex-start}.cv-ax{flex:none;display:block}.cv-scroll{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
 .ln.k{stroke:var(--ink);stroke-width:2.2;opacity:.75;fill:none}.legend i.lg-avg{width:16px;height:3px;border-radius:2px;background:var(--ink);opacity:.75}
 .zero{stroke:var(--muted);stroke-width:1;opacity:.6}
@@ -1876,9 +1880,22 @@ S.mem.dots=(()=>{try{return localStorage.getItem("dt-memdots")!=="0"}catch(e){re
 const memRangeStart=()=>rangeStartFor(S.mem.range,d=>Number.isFinite(getHappy(d))||!!(d&&d.note));
 function setHappy(k,v){const d=ensureDay(k);if(v===null)delete d.happy;else d.happy=Math.max(-100,Math.min(100,Math.round(v)));delete d.mood;saveDay(k)}
 function setNote(k,txt){const d=ensureDay(k);if(txt.trim())d.note=txt;else{delete d.note;delete d.nimp}saveDay(k)}
+function moodStreaks(st,t){
+  const best={1:null,"-1":null};let s=0,len=0,s0=null;
+  for(let k=st;k<=t;k=addD(k,1)){const v=getHappy(S.days[k]);
+    if(!Number.isFinite(v)){s=0;len=0;continue}
+    const q=v>0?1:v<0?-1:0;
+    if(q===0){if(!s)continue;len++}else if(q===s)len++;else{s=q;len=1;s0=k}
+    const b=best[s];if(!b||len>=b.n)best[s]={n:len,a:s0,b:k};
+  }
+  return best;
+}
+function memStreakHTML(st,t){const b=moodStreaks(st,t),it=(x,cls,lab)=>x?'<button class="mstk-i '+cls+'" data-act="ypick" data-k="'+x.a+'"><span>'+lab+'</span><b>'+(x.n===1?"يوم واحد":x.n===2?"يومان":'<span class="num">'+L(x.n)+'</span> '+(x.n<=10?"أيام":"يوماً"))+'</b><span class="lbl">'+(x.a===x.b?esc(fNum(x.a)):esc(fNum(x.a))+' – '+esc(fNum(x.b)))+'</span></button>':'<div class="mstk-i '+cls+' none"><span>'+lab+'</span><span class="lbl">لا توجد في هذه الفترة</span></div>';
+  return it(b[1],"p","أطول سلسلة إيجابية")+it(b[-1],"n","أطول سلسلة سلبية")+'<p class="lbl" style="margin:0;grid-column:1/-1">ضمن الفترة المختارة. يوم المزاج فيه صفر محايد ويكمل السلسلة التي قبله، واليوم الذي بلا مزاج يقطعها.</p>'}
 function drawMemChart(){
   const box=$("#mem-chart");if(!box)return;
   const t=todayK(),st=memRangeStart(),n=diffD(st,t),pts=[];
+  {const sk=$("#mem-strk");if(sk)sk.innerHTML=memStreakHTML(st,t)}
   for(let i=0;i<=n;i++){const k=addD(st,i),d=S.days[k],v=getHappy(d);if(Number.isFinite(v))pts.push({i:i,k:k,v:v,mark:!!(d&&(d.note||auN(d))),star:!!(d&&d.star)})}
   curve(box,{st:st,n:n,pts:pts,noDots:!S.mem.dots,avg:n>45?rolling(pts.map(p=>[p.i,p.v]),7):null,avgCls:"k",yMin:-100,yMax:100,yTicks:[[-100,"-100"],[-50,"-50"],[0,"0"],[50,"+50"],[100,"+100"]],zero:0,area:0,sel:S.mem.sel,label:"منحني المزاج اليومي",
     empty:"لا توجد قيم في هذه الفترة. حدّد مزاج أي يوم من المحرر أدناه.",
@@ -2129,7 +2146,7 @@ function memImpGo(){const P=MEM_IMP&&MEM_IMP.p;if(!P)return;let n=0,first=null;
 function vMem(){
   return '<section class="sec-h"><h2 style="font-family:var(--f-display);font-weight:500;font-size:22px">الذكريات</h2></section>'+
   '<section class="panel sec"><div class="sec-h" style="flex-wrap:wrap">'+rangeChips("memRange",S.mem.range)+'<button class="btn sm" data-act="memDots" aria-pressed="'+S.mem.dots+'">'+(S.mem.dots?"إخفاء الدوائر":"إظهار الدوائر")+'</button><span class="lbl">اضغط على أي يوم لتحديده'+(S.mem.range!=="30"?"، واسحب المنحني يميناً ويساراً":"")+'</span></div>'+
-  '<div id="mem-chart" class="chart"></div><div class="legend">'+(S.mem.range!=="30"?'<span><i class="lg-avg"></i>متوسط 7 أيام</span>':"")+''+(S.mem.dots?'<span><i class="lg-note"></i>يوم فيه ذكرى مكتوبة</span><span><i class="lg-star"></i>يوم مميز</span>':"")+'<span><i style="background:var(--muted)"></i>الصفر</span></div></section>'+yearHTML()+
+  '<div id="mem-chart" class="chart"></div><div class="legend">'+(S.mem.range!=="30"?'<span><i class="lg-avg"></i>متوسط 7 أيام</span>':"")+''+(S.mem.dots?'<span><i class="lg-note"></i>يوم فيه ذكرى مكتوبة</span><span><i class="lg-star"></i>يوم مميز</span>':"")+'<span><i style="background:var(--muted)"></i>الصفر</span></div><div id="mem-strk" class="mstrk"></div></section>'+yearHTML()+
   '<div class="cols">'+memEditorHTML()+'<section class="sec"><div class="sec-h"><div class="mtabs" role="group" aria-label="القائمة"><button class="btn sm'+(S.mem.f!=="star"?" pri":"")+'" data-act="memF" data-f="all">الذكريات المكتوبة</button><button class="btn sm'+(S.mem.f==="star"?" pri":"")+'" data-act="memF" data-f="star">★ الأيام المميزة (<span id="mem-nstar" class="num">0</span>)</button></div></div><div class="row" style="gap:6px;margin-bottom:6px"><button class="btn sm" data-act="memImp">استيراد ذكريات من نص</button></div><input id="mem-q" class="keep search" type="search" placeholder="ابحث في ذكرياتك" value="'+esc(S.mem.q)+'" aria-label="بحث"><div id="mem-list" class="mlist"></div></section></div>';
 }
 
@@ -4033,6 +4050,9 @@ function mdwSheetHTML(u){
         '<button class="btn sm'+(mine?" pri":"")+'" type="button" data-act="mdwT" data-u="'+esc(u)+'" data-w="'+x.w+'">'+(mine?"إلغاء إعلاني":"إعلان تعادل")+'</button></div>'}).join("")+'</div>':'<p class="small">لا أسابيع بعد.</p>')+
     '<div class="row"><button class="btn" type="button" data-act="closeSheet">إغلاق</button></div>';
 }
+// a ruined day still costs, but less: from MATCH_HALF_FROM on, each side's lowest day counts with weight MATCH_WORST_W
+const MATCH_HALF_FROM="2026-12-19",MATCH_WORST_W=0.5;
+function mAvg(a){if(a.length<2)return avg(a);const lo=Math.min.apply(null,a);return (a.reduce((s,v)=>s+v,0)-(1-MATCH_WORST_W)*lo)/(a.length-(1-MATCH_WORST_W))}
 function matchWeeks(me,fr){
   const t=todayK(),cw=weekStartK(t),f=S.fr[fr.c.uid]||{},fks=Object.keys(f.pct||{}).sort(),mk=firstLogKey();
   if(!fks.length||!mk)return null;
@@ -4040,7 +4060,7 @@ function matchWeeks(me,fr){
   const out=[];
   for(;w<=cw;w=addD(w,7)){const sa=[],sb=[];let days=0;
     for(let i=0;i<7;i++){const k=addD(w,i);if(k>t)break;days++;const x=pairDay(me,fr,k);if(numOk(x[0]))sa.push(x[0]);if(numOk(x[1]))sb.push(x[1])}
-    const A=sa.length?avg(sa):null,B=sb.length?avg(sb):null,live=w===cw,ok=sa.length>=MIN_DAYS&&sb.length>=MIN_DAYS,dec=mdwBy(fr.c.uid,w);
+    const hw=w>=MATCH_HALF_FROM,A=sa.length?(hw?mAvg(sa):avg(sa)):null,B=sb.length?(hw?mAvg(sb):avg(sb)):null,live=w===cw,ok=sa.length>=MIN_DAYS&&sb.length>=MIN_DAYS,dec=mdwBy(fr.c.uid,w);
     // a declared draw: the result is a draw for both, the points stay on show only
     const res=dec?"d":ok?(Math.abs(A-B)<MATCH_TIE?"d":A>B?"w":"l"):null;
     out.push({w:w,A:A,B:B,na:sa.length,nb:sb.length,live:live,left:live?6-diffD(w,t):0,res:res,dec:dec});
@@ -4071,6 +4091,7 @@ function matchHTML(people){
     return '<div class="match"><div class="mh"><b>مباراة الأسبوع مع <bdi>'+esc(fr.name)+'</bdi></b><span class="lbl">من '+esc(fNum(cur.w))+' إلى '+esc(fNum(addD(cur.w,6)))+'</span></div>'+
       '<div class="mscore"><span class="ms a"><i class="cmpdot a"></i>أنت <b class="num">'+rnd(cur.A)+'</b></span><span class="mdash">–</span><span class="ms"><b class="num">'+rnd(cur.B)+'</b> <bdi>'+esc(fr.name)+'</bdi><i class="cmpdot '+fr.cls+'"></i></span></div>'+
       '<div class="lbl mlive">'+esc(liveLine(cur,fr.name))+'</div>'+
+      (cur.w>=MATCH_HALF_FROM?'<div class="lbl" style="font-size:12px">النتيجة متوسط أيام الأسبوع لكل واحد، وأسوأ يوم له يُحسب بنصف وزنه.</div>':"")+
       '<div class="mrec"><span>السجل</span><b class="num">أنت '+rec.w+'</b><b class="num">'+esc(fr.name)+' '+rec.l+'</b>'+(rec.d?'<span class="num">تعادل '+rec.d+'</span>':"")+
         (()=>{const cp=chalPointsWith(fr.c.uid);return cp.me||cp.fr?'<span class="num">التحديات: أنت '+cp.me+' · <bdi>'+esc(fr.name)+'</bdi> '+cp.fr+'</span>':""})()+
         (rec.streak>=2?'<span class="mstk '+rec.sres+'">'+(rec.sres==="w"?"فزت آخر "+rec.streak+" أسابيع":"خسرت آخر "+rec.streak+" أسابيع")+'</span>':"")+'</div>'+
