@@ -560,6 +560,14 @@ nav.tabs button{font-size:11px}
 .ciwho{position:absolute;inset-inline-start:4px;bottom:4px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff}
 .cipaste{min-height:140px;border:2px dashed var(--line);border-radius:14px;padding:12px;margin:8px 0;outline:none;color:transparent;caret-color:transparent;overflow:hidden}
 .cipaste:focus{border-color:var(--accent)}.cipaste:empty::before{content:"الصق هنا";color:var(--muted);font-weight:600}
+.rci{display:flex;gap:8px;align-items:stretch}.rci .exi{flex:1;min-width:0}.rcgo{align-self:center;flex:none}
+.cook{position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column;gap:14px;padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));overflow:auto}
+body.cooking{overflow:hidden}.ck-top{display:flex;align-items:center;gap:10px;justify-content:space-between}.ck-n{flex:1;text-align:center;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.ck-bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
+.ck-ing{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;gap:6px}.ck-ing div{display:flex;justify-content:space-between;gap:10px}
+.ck-body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:680px;width:100%;margin:0 auto}.ck-k{color:var(--muted);font-weight:700}
+.ck-t{font-size:clamp(22px,5.5vw,34px);line-height:1.5;font-weight:700;white-space:pre-wrap}.ck-nx{opacity:.8}
+.ck-nav{display:grid;grid-template-columns:1fr 2fr;gap:10px;max-width:680px;width:100%;margin:0 auto}.ck-nav .btn{min-height:56px;font-size:18px;justify-content:center}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;max-width:min(92vw,420px);padding:10px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25);text-align:center}.toast[hidden]{display:none}
 .ciview{display:flex;flex-direction:column;align-items:center;gap:6px;margin:8px 0}.ciview img{max-width:100%;max-height:70vh;border-radius:12px}.ciview img:not([src]){display:none}
 .mstrk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
@@ -2320,7 +2328,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 // keep the screen on during a session so the timer can sound (iOS 18.4 and later for home-screen apps)
 let WL=null,WLP=false,WLT=0;
 function wakeSync(tap){
-  const want=!!activeWo()&&S.gym.wl!==false&&document.visibilityState==="visible";
+  const want=(!!activeWo()&&S.gym.wl!==false||!!COOK)&&document.visibilityState==="visible";
   if(want&&!WL&&!WLP&&navigator.wakeLock&&(tap||Date.now()-WLT>15000)){WLP=true;WLT=Date.now();navigator.wakeLock.request("screen").then(x=>{WL=x;WLP=false;x.addEventListener("release",()=>{WL=null})}).catch(()=>{WLP=false})}
   else if(!want&&WL){const x=WL;WL=null;try{x.release()}catch(e){}}
 }
@@ -3735,7 +3743,9 @@ function openCustomFood(c,fromFS){
     '<div class="two"><div class="fld"><label for="cf-ul">وحدة (اختياري)</label><input id="cf-ul" name="ul" maxlength="24" value="'+esc(u?u[0]:"")+'" placeholder="مثال: سكوب"></div><div class="fld"><label for="cf-ug">وزنها بالغرام</label><input id="cf-ug" name="ug" class="ltr" type="number" inputmode="decimal" min="0.1" step="any" value="'+(u?u[1]:"")+'"></div></div>'+
     '<div class="ntot" id="cf-calc">'+macroCalc(c?v[1]:0,c?v[2]:0,c?v[3]:0,c&&!c.ka?v[0]:null)+'</div>'+
     '<p class="lbl" style="margin:0">من الماكروز: البروتين والكربوهيدرات 4 سعرات لكل غرام، والدهون 9، وتتحدّث كلما غيّرت الماكروز. أكتبها بنفسي: تبقى كما كتبتها، وهو الأدق إن كان الملصق يذكرها. إذا كان الملصق يذكر الكربوهيدرات بدون الألياف (صافية)، أضف الألياف إليها.</p>'+
-    '<div class="fld"><label for="cf-nt">ملاحظات (اختياري)</label><textarea id="cf-nt" name="nt" rows="3" maxlength="1000" dir="auto" placeholder="مثال: طريقة التحضير، أو من أين تشتريه">'+esc(c&&c.nt||"")+'</textarea></div>'+
+    '<div class="fld"><label for="cf-nt">ملاحظات (اختياري)</label><textarea id="cf-nt" name="nt" rows="3" maxlength="3000" dir="auto" placeholder="مثال: طريقة التحضير، أو من أين تشتريه">'+esc(c&&c.nt||"")+'</textarea></div>'+
+    '<div class="fld"><label for="cf-st">خطوات التحضير (اختياري)</label><textarea id="cf-st" name="st" rows="5" maxlength="6000" dir="auto" placeholder="كل سطر خطوة">'+esc((c&&c.st||[]).join("\n"))+'</textarea><span class="lbl">كل سطر خطوة. بعد الحفظ يظهر زر «ابدأ الطبخ».</span>'+stFromNtBtn(c&&c.nt,c&&c.st,"cf")+
+      (c&&(c.st||[]).length?'<button class="btn sm" type="button" data-act="cookGo" data-k="f" data-id="'+c.id+'" style="align-self:flex-start">ابدأ الطبخ</button>':"")+'</div>'+
     (uses.length?'<label class="chk"><input type="checkbox" name="upd" id="cf-upd" checked><span>طبّق القيم الجديدة على ما سجّلته من هذا الطعام سابقاً ('+uses.length+' '+(uses.length===1?"مرة":"مرات")+')</span></label>':"")+
     '<p class="err" id="cf-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ</button>'+(c?'<button class="btn sm danger" type="button" data-act="cfDel" data-id="'+c.id+'">حذف هذا الطعام</button>':"")+'<button class="btn" type="button" data-act="cfCancel">إلغاء</button></div></form>',fd=>{
     const err=$("#cf-err"),bad=m=>{err.textContent=m;err.hidden=false};
@@ -3749,14 +3759,29 @@ function openCustomFood(c,fromFS){
     const vv=[k*sc,p*sc,cb*sc,ft*sc,fb===null?null:fb*sc].map(x=>x===null?null:Math.round(x*100)/100);
     if(!ka&&p*4+cb*4+ft*9>k*1.35+20)return bad("مجموع البروتين والكربوهيدرات والدهون أعلى بكثير من السعرات. راجع الأرقام.");
     const ul=String(fd.get("ul")||"").trim(),ug=parseFloat(fd.get("ug")),uu=ul&&ug>0?[{l:ul,g:r1(ug)}]:fd.get("basis")==="sv"?[{l:"حصة",g:r1(parseFloat(fd.get("sg")))}]:[];
-    const N=NUT(),id=c?c.id:uid();N.foods[id]=Object.assign({},c||{},{id:id,n:n,v:vv,u:uu,created:c&&c.created||new Date().toISOString()});if(ka)N.foods[id].ka=1;else delete N.foods[id].ka;catPut(N.foods[id],String(fd.get("cat")||""));
-    const nt=String(fd.get("nt")||"").trim().slice(0,1000);if(nt)N.foods[id].nt=nt;else delete N.foods[id].nt;saveConfig();
+    const N=NUT(),id=c?c.id:uid();N.foods[id]=Object.assign({},c||{},{id:id,n:n,v:vv,u:uu,created:c&&c.created||new Date().toISOString()});if(ka)N.foods[id].ka=1;else delete N.foods[id].ka;catPut(N.foods[id],String(fd.get("cat")||""));{const st=rcSteps(fd.get("st"));if(st.length)N.foods[id].st=st;else delete N.foods[id].st}
+    const nt=String(fd.get("nt")||"").trim().slice(0,3000);if(nt)N.foods[id].nt=nt;else delete N.foods[id].nt;saveConfig();
     if(c&&fd.get("upd")){const ds=new Set();cfUses(id).forEach(x=>{x[1].v=vv.slice();x[1].n=n;ds.add(x[0])});ds.forEach(k2=>saveN(k2))}
     CF_BACK=null;if(back){FS={k:back.k,m:back.m,mode:back.mode,q:back.q,view:"list",raw:false,added:[]};if(back.mode==="recipe"&&RD){openSheet(fsHTML(),fsSubmit)}else openSheet(fsHTML(),fsSubmit);fsPick("c:"+id);render()}else{closeSheet();render()}
   });
 }
 let RD=null,CF_BACK=null,RD_BACK=null; // recipe draft; where a label-food form returns to
 function cfCancel(){const b=CF_BACK;CF_BACK=null;if(b){FS={k:b.k,m:b.m,mode:b.mode,q:b.q,view:"list",raw:false,added:[]};openSheet(fsHTML(),fsSubmit);fsResults()}else closeSheet()}
+let COOK=null; // {k:"r"|"f",id,i,ing}
+const cookSrc=()=>COOK&&(COOK.k==="f"?NUT().foods:NUT().recipes)[COOK.id];
+function cookOpen(id,k){k=k==="f"?"f":"r";const r=(k==="f"?NUT().foods:NUT().recipes)[id];if(!r||!(r.st||[]).length)return;closeSheet();COOK={k:k,id:id,i:0,ing:false};cookRender();wakeSync(true)}
+function cookClose(){COOK=null;const el=$("#cook");if(el)el.remove();document.body.classList.remove("cooking");wakeSync()}
+function cookRender(){const r=cookSrc();if(!r){cookClose();return}const st=r.st||[],n=st.length,i=Math.min(COOK.i,n),done=i>=n;
+  let el=$("#cook");if(!el){el=document.createElement("div");el.id="cook";el.className="cook";el.setAttribute("role","dialog");el.setAttribute("aria-modal","true");document.body.appendChild(el);document.body.classList.add("cooking")}
+  const igl=COOK.k==="f"?ntSplit(r.nt).ing:null,hasIng=COOK.k==="f"?igl.length>0:(r.it||[]).length>0;
+  const ing=COOK.ing&&hasIng?'<div class="ck-ing">'+(COOK.k==="f"?igl.map(t=>'<div dir="auto">'+esc(t)+'</div>').join(""):r.it.map(e=>'<div><span dir="auto">'+esc(eName(e))+'</span><span class="num">'+L(num(+e.g,0))+' غ</span></div>').join(""))+'</div>':"";
+  el.innerHTML='<div class="ck-top"><button class="btn sm" data-act="cookX">إغلاق</button><b class="ck-n"><bdi>'+esc(r.n)+'</bdi></b><button class="btn sm'+(COOK.ing?" pri":"")+'" data-act="cookIng"'+(hasIng?"":" hidden")+'>المكوّنات</button></div>'+ing+
+    '<div class="ck-bar"><i style="width:'+(done?100:Math.round(i/n*100))+'%"></i></div>'+
+    (done?'<div class="ck-body"><div class="ck-k">انتهت الخطوات</div><div class="ck-t">بالعافية.</div></div><div class="ck-nav"><button class="btn" data-act="cookPrev">رجوع</button><button class="btn pri" data-act="cookX">إنهاء</button></div>':
+     '<div class="ck-body"><div class="ck-k">الخطوة <span class="num">'+L(i+1)+'</span> من <span class="num">'+L(n)+'</span></div><div class="ck-t" dir="auto">'+esc(st[i])+'</div>'+(i+1<n?'<div class="ck-nx lbl" dir="auto">التالية: '+esc(st[i+1])+'</div>':"")+'</div>'+
+     '<div class="ck-nav"><button class="btn" data-act="cookPrev"'+(i===0?" disabled":"")+'>السابق</button><button class="btn pri ck-next" data-act="cookNext">'+(i+1<n?"التالي":"انتهيت")+'</button></div>');
+  const nb=el.querySelector(".ck-next");if(nb)nb.focus({preventScroll:true})}
+document.addEventListener("keydown",e=>{if(!COOK||!$("#cook"))return;if(e.key==="Escape"){cookClose()}else if(e.key==="ArrowLeft"||e.key===" "||e.key==="Enter"){e.preventDefault();COOK.i=Math.min(COOK.i+1,((cookSrc()||{}).st||[]).length);cookRender()}else if(e.key==="ArrowRight"){e.preventDefault();COOK.i=Math.max(0,COOK.i-1);cookRender()}});
 function openRecipe(r,backLog){
   RD=r?JSON.parse(JSON.stringify(r)):{id:uid(),n:"",it:[],tw:null,sv:null,created:new Date().toISOString(),isNew:true};
   RD_BACK=backLog||null;
@@ -3772,10 +3797,24 @@ function recipeHTML(){
       '<div class="fld"><label for="rc-sv">عدد الحصص (اختياري)</label><input id="rc-sv" name="sv" class="ltr" type="number" inputmode="numeric" min="1" max="100" step="1" value="'+(+RD.sv>0?RD.sv:"")+'"></div></div>'+
     '<div class="ntot">المجموع: <b>'+L(kc0(rv.t[0]))+'</b> سعرة · '+L(num(rv.sumG,0))+' غ مكونات'+(rv.W>0?'<br><span class="lbl">لكل 100 غ مطبوخ: '+L(kc0(rv.v[0]))+' سعرة · '+macLine(rv.v)+'</span>':"")+'</div>'+
     '<p class="lbl" style="margin:0">الطبخ يغير الوزن بتبخر الماء أو امتصاصه، فالوزن النهائي هو ما يجعل الحساب دقيقاً عندما تزن صحنك بعد الطبخ.</p>'+
+    '<div class="fld"><label for="rc-st">خطوات التحضير (اختياري)</label><textarea id="rc-st" name="st" rows="6" maxlength="6000" dir="auto" placeholder="كل سطر خطوة، مثال:\nاغسل الرز ونقّعه نص ساعة\nحمّر البصل بالزيت\n...">'+esc((RD.st||[]).join("\n"))+'</textarea><span class="lbl">كل سطر خطوة. بعد الحفظ يظهر زر «ابدأ الطبخ» على الوصفة.</span>'+stFromNtBtn(RD.nt,RD.st,"rc")+'</div>'+
     '<div class="fld"><label for="rc-nt">ملاحظات (اختياري)</label><textarea id="rc-nt" name="nt" rows="3" maxlength="1000" dir="auto" placeholder="مثال: طريقة الطبخ أو التعديلات">'+esc(RD.nt||"")+'</textarea></div>'+
-    '<p class="err" id="rc-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ الوصفة</button>'+(!RD.isNew?'<button class="btn sm danger" type="button" data-act="rcRemove">حذف الوصفة</button>':"")+'<button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>';
+    '<p class="err" id="rc-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ الوصفة</button>'+(!RD.isNew&&NUT().recipes[RD.id]&&(NUT().recipes[RD.id].st||[]).length?'<button class="btn" type="button" data-act="cookGo" data-id="'+RD.id+'">ابدأ الطبخ</button>':"")+(!RD.isNew?'<button class="btn sm danger" type="button" data-act="rcRemove">حذف الوصفة</button>':"")+'<button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>';
 }
-function rcSync(){const n=$("#rc-n"),tw=$("#rc-tw"),sv=$("#rc-sv"),nt=$("#rc-nt"),ct=$('#rc-form input[name="rcat"]:checked');if(n)RD.n=n.value;if(ct)catPut(RD,ct.value);if(nt){const t=nt.value.trim().slice(0,1000);if(t)RD.nt=t;else delete RD.nt}if(tw){const v=parseFloat(tw.value);RD.tw=v>0?v:null}if(sv){const v=parseInt(sv.value,10);RD.sv=v>0?v:null}}
+// split notes into ingredients text and steps: steps follow a heading like "الخطوات" / "Steps", or are 2+ numbered lines.
+// In a numbered list an unnumbered line is the tail of the step above it.
+const NT_BIDI=/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,NT_NUM=/^\s*[0-9\u0660-\u0669]+\s*[.\-)\u066B:]\s*/,NT_HEAD=/^\s*(?:الخطوات|خطوات التحضير|طريقة التحضير|طريقة العمل|الطريقة|steps|method|directions|instructions)\s*[:：]?\s*$/i;
+function ntSplit(nt){const L=String(nt||"").replace(NT_BIDI,"").split(/\r?\n/);let ing=L,body=[];const hi=L.findIndex(x=>NT_HEAD.test(x));
+  if(hi>=0){ing=L.slice(0,hi);body=L.slice(hi+1)}else if(L.filter(x=>NT_NUM.test(x)).length>=2){const f=L.findIndex(x=>NT_NUM.test(x));ing=L.slice(0,f);body=L.slice(f)}
+  const numd=body.some(x=>NT_NUM.test(x)),st=[];
+  body.forEach(x=>{const t=x.trim();if(!t)return;if(!numd||NT_NUM.test(x)||!st.length)st.push(t.replace(NT_NUM,"").replace(/^[-•*]\s*/,"").trim());else st[st.length-1]+=" "+t});
+  const ig=ing.map(x=>x.trim()).filter(x=>x&&!/^(?:المكونات|المكوّنات|ingredients)\s*[:：]?$/i.test(x)).map(x=>x.replace(/^[-•*]\s*/,"").replace(/\s*\.{3,}\s*|\s+\.\s+/g," — "));
+  return {st:st.filter(Boolean).slice(0,40).map(x=>x.slice(0,400)),ing:ig}}
+const stFromNtBtn=(nt,st,tgt)=>!(st&&st.length)&&ntSplit(nt).st.length?'<button class="btn sm" type="button" data-act="stFromNt" data-nt="'+tgt+'-nt" data-st="'+tgt+'-st" style="align-self:flex-start">استخرج الخطوات من الملاحظات</button>':"";
+// one step per line; leading numbering like "1." "2)" "3-" is dropped
+const rcSteps=t=>String(t||"").replace(NT_BIDI,"").split(/\r?\n/).filter(x=>!NT_HEAD.test(x)).map(x=>x.replace(/^\s*(?:[0-9\u0660-\u0669]+\s*[.\-)\u066B:]|[-•*])\s*/,"").trim().slice(0,400)).filter(Boolean).slice(0,40);
+function rcSync(){const stx=$("#rc-st");if(stx){const a=rcSteps(stx.value);if(a.length)RD.st=a;else delete RD.st}
+  const n=$("#rc-n"),tw=$("#rc-tw"),sv=$("#rc-sv"),nt=$("#rc-nt"),ct=$('#rc-form input[name="rcat"]:checked');if(n)RD.n=n.value;if(ct)catPut(RD,ct.value);if(nt){const t=nt.value.trim().slice(0,1000);if(t)RD.nt=t;else delete RD.nt}if(tw){const v=parseFloat(tw.value);RD.tw=v>0?v:null}if(sv){const v=parseInt(sv.value,10);RD.sv=v>0?v:null}}
 function rcSave(fd){
   rcSync();const err=$("#rc-err"),bad=m=>{err.textContent=m;err.hidden=false};
   RD.n=String(RD.n||"").trim();if(!RD.n)return bad("اكتب اسم الأكلة.");if(!RD.it.length)return bad("أضف مكوناً واحداً على الأقل.");
@@ -3868,8 +3907,8 @@ function vNutSet(){
   s+=hkHTML();
   // manage
   const fs=Object.values(N.foods),rs=Object.values(N.recipes),ms=Object.values(N.meals);
-  s+='<section class="panel sec"><div class="sec-h"><h2>أطعمتك</h2><button class="btn sm" data-act="cfNew2">طعام جديد</button></div>'+(fs.length?'<div class="exl">'+fs.map(c=>'<button class="exi" data-act="cfEdit" data-id="'+c.id+'"><span>'+esc(c.n)+catTag(c.cat)+'</span><span class="lbl">'+L(kc0(+c.v[0]))+' سعرة / 100 غ</span></button>').join("")+'</div>':'<p class="muted small" style="margin:0">أضف هنا ما ليس في القائمة من ملصقه، مثل البروتين الذي تستخدمه.</p>')+'</section>';
-  s+='<section class="panel sec"><div class="sec-h"><h2>وصفاتك</h2><button class="btn sm" data-act="rcNew">وصفة جديدة</button></div>'+(rs.length?'<div class="exl">'+rs.map(r=>{const rv=recipeV(r);return '<button class="exi" data-act="rcEdit" data-id="'+r.id+'"><span>'+esc(r.n)+catTag(r.cat)+'</span><span class="lbl">'+r.it.length+' مكونات · '+L(kc0(rv.v[0]))+' سعرة / 100 غ</span></button>'}).join("")+'</div>':'<p class="muted small" style="margin:0">الأكلات العراقية المركبة كالمرق والدولمة والكبة ليست في قاعدة USDA. سجّل مكوناتها مرة واحدة بأوزانها ووزن القدر بعد الطبخ، ثم تزن صحنك وتختارها كأي طعام.</p>')+'</section>';
+  s+='<section class="panel sec"><div class="sec-h"><h2>أطعمتك</h2><button class="btn sm" data-act="cfNew2">طعام جديد</button></div>'+(fs.length?'<div class="exl">'+fs.map(c=>{const ns=(c.st||[]).length;return '<div class="rci"><button class="exi" data-act="cfEdit" data-id="'+c.id+'"><span>'+esc(c.n)+catTag(c.cat)+'</span><span class="lbl">'+(ns?ns+' '+(ns===1?"خطوة":ns===2?"خطوتان":ns<=10?"خطوات":"خطوة")+' · ':"")+L(kc0(+c.v[0]))+' سعرة / 100 غ</span></button>'+(ns?'<button class="btn sm pri rcgo" data-act="cookGo" data-k="f" data-id="'+c.id+'">ابدأ الطبخ</button>':"")+'</div>'}).join("")+'</div>':'<p class="muted small" style="margin:0">أضف هنا ما ليس في القائمة من ملصقه، مثل البروتين الذي تستخدمه.</p>')+'</section>';
+  s+='<section class="panel sec"><div class="sec-h"><h2>وصفاتك</h2><button class="btn sm" data-act="rcNew">وصفة جديدة</button></div>'+(rs.length?'<div class="exl">'+rs.map(r=>{const rv=recipeV(r),ns=(r.st||[]).length;return '<div class="rci"><button class="exi" data-act="rcEdit" data-id="'+r.id+'"><span>'+esc(r.n)+catTag(r.cat)+'</span><span class="lbl">'+r.it.length+' مكونات'+(ns?' · '+ns+' '+(ns===1?"خطوة":ns===2?"خطوتان":ns<=10?"خطوات":"خطوة"):"")+' · '+L(kc0(rv.v[0]))+' سعرة / 100 غ</span></button>'+(ns?'<button class="btn sm pri rcgo" data-act="cookGo" data-id="'+r.id+'">ابدأ الطبخ</button>':"")+'</div>'}).join("")+'</div>':'<p class="muted small" style="margin:0">الأكلات العراقية المركبة كالمرق والدولمة والكبة ليست في قاعدة USDA. سجّل مكوناتها مرة واحدة بأوزانها ووزن القدر بعد الطبخ، ثم تزن صحنك وتختارها كأي طعام.</p>')+'</section>';
   if(ms.length)s+='<section class="panel sec"><div class="sec-h"><h2>وجباتك الجاهزة</h2></div><div class="exl">'+ms.map(m=>'<div class="exi"><span>'+esc(m.n)+catTag(m.cat)+' <span class="lbl">'+m.it.length+' أصناف · '+L(kc0(vSum(m.it)[0]))+' سعرة</span></span><span class="row" style="gap:14px;flex-wrap:nowrap"><button class="chip-link" data-act="smEdit" data-id="'+m.id+'">تعديل</button><button class="chip-link" data-act="smDel" data-id="'+m.id+'">حذف</button></span></div>').join("")+'</div></section>';
   return s;
 }
@@ -5490,6 +5529,17 @@ document.addEventListener("click",e=>{
     case "cfCancel":cfCancel();break;
     case "cfDel":{if(confirmArm[a+id]){delete NUT().foods[id];saveConfig();closeSheet();render();delete confirmArm[a+id]}else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف هذا الطعام"},4000)}break}
     case "rcNew":if(FS&&FS.mode==="log"&&!sheet.hidden)openRecipe(null,{k:FS.k,m:FS.m});else openRecipe(null);break;
+    case "cookGo":{const id2=b.dataset.id;
+      // from the editor: keep what was typed (as Save would) before cooking
+      if(RD&&RD.id===id2&&$("#rc-form")){rcSync();if(String(RD.n||"").trim()&&RD.it.length){const r=Object.assign({},RD);r.n=String(r.n).trim();delete r.isNew;NUT().recipes[r.id]=r;saveConfig();RD=null;RD_BACK=null;FS=null}}
+      cookOpen(id2,b.dataset.k);break}
+    case "stFromNt":{const nt=$("#"+b.dataset.nt),st=$("#"+b.dataset.st);if(!nt||!st)break;const x=ntSplit(nt.value);
+      if(!x.st.length){b.textContent="ما لقيت خطوات بالملاحظات";break}
+      st.value=x.st.join("\n");st.rows=Math.min(14,Math.max(5,x.st.length+1));b.textContent="استُخرجت "+x.st.length+" خطوات. راجعها واحفظ";b.disabled=true;st.focus();break}
+    case "cookNext":if(COOK){COOK.i++;cookRender()}break;
+    case "cookPrev":if(COOK){COOK.i=Math.max(0,COOK.i-1);cookRender()}break;
+    case "cookIng":if(COOK){COOK.ing=!COOK.ing;cookRender()}break;
+    case "cookX":cookClose();break;
     case "rcEdit":{const r=NUT().recipes[id];if(r)openRecipe(r);break}
     case "rcAdd":if(FS&&RD){rcSync();FS.mode="recipe";FS.view="list";FS.q="";FS.f=null;fsShow()}break;
     case "rcBack":if(FS&&RD){FS.view="recipe";fsShow()}break;
