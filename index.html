@@ -1027,7 +1027,7 @@ function setSync(){
   const el=$("#sync");if(!el)return;
   let cls="sync",txt="متزامن";
   if(S.mode==="local"){cls+=" local";txt="على هذا الجهاز فقط"}
-  else if(S.mode==="loading"||S.mode==="auth"||S.mode==="setup"){txt=S.mode==="loading"?"جارٍ الفتح":"غير مسجّل";cls+=" local"}
+  else if(S.mode==="loading"||S.mode==="auth"||S.mode==="setup"){txt=S.mode==="loading"?(HOLD?"بانتظار الخادم":"جارٍ الفتح"):"غير مسجّل";cls+=" local"}
   else if(syncErr){cls+=" err";txt="تعذّر الحفظ"}
   else if(!navigator.onLine){cls+=" saving";txt="غير متصل · محفوظ على الجهاز"}
   else if(dirty.size||busy.size||pendingN){cls+=" saving";txt="جارٍ المزامنة…"}
@@ -1037,6 +1037,8 @@ window.addEventListener("online",setSync);window.addEventListener("offline",setS
 function queueWrite(path,data){
   if(S.mode==="local"){persistLocal();return}
   if(!DB)return;
+  // a part of the account that could not be loaded is never written: what is on screen is not what is stored
+  if(S.mode==="loading"||NOLOAD.has(COLK[path.split("/")[0]])){const m="لم يُحمَّل هذا القسم من حسابك، فلم يُحفظ التعديل. أعد فتح الصفحة.";toast(m);if(bannerMsg!==m)showBanner(m);return}
   const ex=dirty.get(path);if(ex)clearTimeout(ex.timer);
   dirty.set(path,{data:data,timer:setTimeout(()=>flush(path),450)});
   setSync();
@@ -1094,7 +1096,7 @@ function persistLocal(){
 function loadLocal(){
   try{const raw=localStorage.getItem("dt-data");if(raw){const o=JSON.parse(raw);if(o.voc&&typeof o.voc==="object")S.voc=o.voc;if(o.vocC&&typeof o.vocC==="object")S.vocC=o.vocC;S.habits=o.habits||[];S.groups=o.groups||[];S.days=o.days||{};S.goals=o.goals||{};S.notes=o.notes||{};S.wgoal=o.wgoal||null;S.lastBackup=o.lastBackup||null;S.ngroups=o.ngroups||[];S.ggroups=o.ggroups||[];S.todos=o.todos||{};S.gym=o.gym&&Array.isArray(o.gym.groups)?o.gym:{groups:[],rest:90};S.wos=o.wos||{};S.nutri=o.nutri||{};S.nut=o.nut||null;S.mon=o.mon&&typeof o.mon==="object"?o.mon:{};S.monx=o.monx&&typeof o.monx==="object"?o.monx:{};S.auto=o.auto&&typeof o.auto==="object"?o.auto:{};if(o.ui){S.ui=o.ui;applyTheme()}}}catch(e){}
 }
-const cfgDoc=()=>{const o={habits:S.habits,groups:S.groups,v:2};if(S.ngroups.length)o.ngroups=S.ngroups;if(S.ggroups.length)o.ggroups=S.ggroups;if(S.gym.groups.length||S.gym.rest!==90)o.gym=S.gym;if(+S.wgoal>0)o.wgoal=+S.wgoal;if(S.lastBackup)o.lastBackup=S.lastBackup;if(S.nut)o.nut=S.nut;if(S.cmp&&S.cmp.length)o.cmp=S.cmp;if(S.cmpS)o.cmpS=S.cmpS;if(S.chal&&S.chal.length)o.chal=S.chal;if(S.dfix&&Object.keys(S.dfix).length)o.dfix=S.dfix;if(S.mon&&Object.keys(S.mon).length)o.mon=S.mon;if(S.auto&&Object.keys(S.auto).length)o.auto=S.auto;if(S.monx&&Object.keys(S.monx).length)o.monx=S.monx;if(S.chalNo&&S.chalNo.length)o.chalNo=S.chalNo.slice(-200);if(S.mdw&&Object.keys(S.mdw).length)o.mdw=S.mdw;if(S.vocC&&Object.keys(S.vocC).length)o.voc=S.vocC;if(S.ui&&(S.ui.pal||S.ui.thm||S.ui.tabs||S.ui.pts===false))o.ui=S.ui;return JSON.parse(JSON.stringify(o))};
+const cfgDoc=()=>{const o={habits:S.habits,groups:S.groups,v:2};if(S.ngroups.length)o.ngroups=S.ngroups;if(S.ggroups.length)o.ggroups=S.ggroups;if(S.gym.groups.length||S.gym.rest!==90||Object.keys(S.gym).length>2)o.gym=S.gym;if(+S.wgoal>0)o.wgoal=+S.wgoal;if(S.lastBackup)o.lastBackup=S.lastBackup;if(S.nut)o.nut=S.nut;if(S.cmp&&S.cmp.length)o.cmp=S.cmp;if(S.cmpS)o.cmpS=S.cmpS;if(S.chal&&S.chal.length)o.chal=S.chal;if(S.dfix&&Object.keys(S.dfix).length)o.dfix=S.dfix;if(S.mon&&Object.keys(S.mon).length)o.mon=S.mon;if(S.auto&&Object.keys(S.auto).length)o.auto=S.auto;if(S.monx&&Object.keys(S.monx).length)o.monx=S.monx;if(S.chalNo&&S.chalNo.length)o.chalNo=S.chalNo.slice(-200);if(S.mdw&&Object.keys(S.mdw).length)o.mdw=S.mdw;if(S.vocC&&Object.keys(S.vocC).length)o.voc=S.vocC;if(S.ui&&(S.ui.pal||S.ui.thm||S.ui.tabs||S.ui.pts===false))o.ui=S.ui;return JSON.parse(JSON.stringify(o))};
 const saveConfig=()=>queueWrite("app/config",cfgDoc());
 const saveNote=id=>queueWrite("notes/"+id,S.notes[id]||null);
 const saveTodoX=0;const saveTodo=id=>queueWrite("todos/"+id,S.todos[id]||null);
@@ -1134,73 +1136,89 @@ function mkDB(M,fs,uid){
   };
 }
 let unsubs=[];
+// An account is opened only when its data is here: the settings must exist on this device or come from the server, and a
+// collection that looks empty on the device counts as empty only if this device already held the whole account once
+// (dt-full = that account's id). Until then nothing is shown as empty and nothing is saved.
+const FULLK="dt-full";try{if(localStorage.getItem(FULLK)===null)localStorage.setItem(FULLK,Object.keys(localStorage).some(k=>k.startsWith("dt-"))?"old":"new")}catch(e){}
+const fullHere=()=>{try{const v=localStorage.getItem(FULLK);return v==="old"||(!!DB&&!!DB.uid&&v===DB.uid)}catch(e){return false}};
+const NOLOAD=new Set(),COLK={app:"c",days:"d",goals:"g",notes:"n",todos:"t",workouts:"w",nutri:"u",vocab:"v"};
+let HOLD="",HOLD_T=null;
+function holdHTML(){return '<section class="panel sec gate" id="hold"><h2>لم نصل لبياناتك بعد</h2><p class="small" style="margin:0">بياناتك محفوظة في حسابك. لا توجد نسخة كاملة منها على هذا الجهاز، والخادم لم يرد بعد، فلن يفتح البرنامج فارغاً حتى لا يُحفظ شيء فوقها.</p>'+
+  (HOLD!=="wait"?'<p class="err" style="margin:0">'+esc(HOLD)+'</p>':'<p class="lbl" style="margin:0">يفتح لوحده عندما يرد الخادم. تأكد من الاتصال، أو جرّب شبكة أخرى.</p>')+
+  '<div class="row"><button class="btn pri" data-act="holdRetry">إعادة المحاولة</button></div></section>'}
+function holdSoon(ms){clearTimeout(HOLD_T);HOLD_T=setTimeout(()=>{if(S.mode==="loading"&&!HOLD){HOLD="wait";setSync();render(true)}},ms)}
 // Listeners first deliver what is stored on this device, then the database's copy. Work that writes on its own
 // (freezing finished weeks, publishing the shared numbers, steps, old-format migration) waits until every listener
 // has delivered the database's copy at least once; freezing a week also needs them all to be current at that moment.
 const SYNC_KEYS=["c","d","g","n","t","w","u","v"];let LIVE={},SRV_ONCE=false;
 const srvNow=()=>SRV_ONCE&&SYNC_KEYS.every(x=>LIVE[x]);
-function syncMark(key,fromCache){LIVE[key]=!fromCache;if(!SRV_ONCE&&S.mode==="db"&&SYNC_KEYS.every(x=>LIVE[x])){SRV_ONCE=true;migrateX();watchHK();queueShare();gtCap()}}
+function syncMark(key,fromCache){LIVE[key]=!fromCache;if(!SRV_ONCE&&S.mode==="db"&&SYNC_KEYS.every(x=>LIVE[x])){SRV_ONCE=true;try{if(DB&&DB.uid)localStorage.setItem(FULLK,DB.uid)}catch(e){}migrateX();watchHK();queueShare();gtCap()}}
 function startDB(db){
   stopFriends();stopHK();SH_LAST="";SH_ERR="";
-  DB=db;S.mode="loading";BASE.clear();LIVE={};SRV_ONCE=false;render();
+  DB=db;S.mode="loading";HOLD="";NOLOAD.clear();BASE.clear();LIVE={};SRV_ONCE=false;render();holdSoon(15000);
   unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];
   let got={c:false,d:false,g:false,n:false,t:false,w:false,u:false,v:false};
-  const ready=()=>{if(got.c&&got.d&&got.g&&got.n&&got.t&&got.w&&got.u&&got.v&&S.mode==="loading"){S.mode="db";setSync()}render()};let cfgJ=null;
-  const onErr=e=>{if(S.mode==="loading")S.mode="db";showBanner(e&&e.code==="permission-denied"?"قاعدة البيانات رفضت الوصول. تحقق من قواعد الأمان في الخطوة الثالثة من الإعداد.":"انقطع الاتصال بقاعدة البيانات. أعد فتح الصفحة.");setSync()};
+  const ready=()=>{if(got.c&&got.d&&got.g&&got.n&&got.t&&got.w&&got.u&&got.v&&S.mode==="loading"){S.mode="db";HOLD="";clearTimeout(HOLD_T);setSync()}render()};let cfgJ=null,cfgC=false,late=[];
+  // a list that is empty only because this device has not received it yet waits for the server
+  const wait=(k,n)=>snap=>{if(!got[k]&&snap.fromCache&&!snap.docs.length&&!(cfgC&&fullHere())){late.push(()=>{if(!got[k])wait(k,n)(snap)});holdSoon(2000);return}n(snap)};
+  const onErr=k=>e=>{const m=e&&e.code==="permission-denied"?"قاعدة البيانات رفضت الوصول. تحقق من قواعد الأمان في الخطوة الثالثة من الإعداد.":e&&e.code==="resource-exhausted"?"تجاوزت حد الاستخدام اليومي المجاني لقاعدة البيانات. يعود العمل غداً.":"انقطع الاتصال بقاعدة البيانات. أعد فتح الصفحة.";
+    if(k==="c"&&!got.c){HOLD=m;setSync();render(true);return}
+    if(!got[k]){got[k]=true;NOLOAD.add(k)}bannerMsg=m;ready();setSync()};
   unsubs.push(DB.doc("app/config").onSnapshot(snap=>{
+    if(!got.c&&!snap.exists&&snap.fromCache){holdSoon(2000);return}
     const j=snap.exists?stab(snap.data()):"";if(got.c&&j===cfgJ){syncMark("c",snap.fromCache);return}
     if(!isDirty("app/config")){cfgJ=j;const d=snap.exists?snap.data():null;seenDoc("app/config",d);S.habits=d&&Array.isArray(d.habits)?JSON.parse(JSON.stringify(d.habits)):[];S.groups=d&&Array.isArray(d.groups)?JSON.parse(JSON.stringify(d.groups)):[];S.wgoal=d&&+d.wgoal>0?+d.wgoal:null;S.lastBackup=d&&d.lastBackup||null;S.ngroups=d&&Array.isArray(d.ngroups)?JSON.parse(JSON.stringify(d.ngroups)):[];S.ggroups=d&&Array.isArray(d.ggroups)?JSON.parse(JSON.stringify(d.ggroups)):[];S.gym=d&&d.gym&&Array.isArray(d.gym.groups)?JSON.parse(JSON.stringify(d.gym)):{groups:[],rest:90};if(!(+S.gym.rest>0))S.gym.rest=90;S.nut=d&&d.nut&&typeof d.nut==="object"?JSON.parse(JSON.stringify(d.nut)):null;S.cmp=d&&Array.isArray(d.cmp)?d.cmp.filter(c=>c&&c.uid).map(c=>({uid:String(c.uid),name:String(c.name||"صديق")})):[];S.dfix=d&&d.dfix&&typeof d.dfix==="object"?JSON.parse(JSON.stringify(d.dfix)):{};S.mon=d&&d.mon&&typeof d.mon==="object"&&!Array.isArray(d.mon)?JSON.parse(JSON.stringify(d.mon)):{};S.monx=d&&d.monx&&typeof d.monx==="object"&&!Array.isArray(d.monx)?JSON.parse(JSON.stringify(d.monx)):{};S.auto=d&&d.auto&&typeof d.auto==="object"?{...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.mem||"")?{mem:d.auto.mem}:{}),...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.rev||"")?{rev:d.auto.rev}:{})}:{};S.chal=d&&Array.isArray(d.chal)?d.chal.filter(c=>c&&c.id&&c.log!==undefined).map(c=>JSON.parse(JSON.stringify(c))):[];S.chalNo=d&&Array.isArray(d.chalNo)?d.chalNo.map(String):[];S.mdw=d&&d.mdw&&typeof d.mdw==="object"&&!Array.isArray(d.mdw)?JSON.parse(JSON.stringify(d.mdw)):{};S.vocC=d&&isObj(d.voc)?JSON.parse(JSON.stringify(d.voc)):{};S.cmpS=d&&d.cmpS&&typeof d.cmpS==="object"?{g:d.cmpS.g!==false,gym:!!d.cmpS.gym,st:!!d.cmpS.st}:null;setTimeout(()=>{watchFriends();watchHK()},0);if(d&&d.ui&&typeof d.ui==="object"){S.ui={pal:d.ui.pal||"",thm:d.ui.thm||"",pts:d.ui.pts!==false};if(Array.isArray(d.ui.tabs))S.ui.tabs=d.ui.tabs.map(String);applyTabs();saveUiLocal();applyTheme()}}
-    got.c=true;ready();syncMark("c",snap.fromCache);
-  },onErr));
-  unsubs.push(DB.collection("days").orderBy("d","desc").limit(1000).onSnapshot(snap=>{
+    got.c=true;if(snap.fromCache)cfgC=true;ready();syncMark("c",snap.fromCache);if(cfgC)late.splice(0).forEach(f=>f());
+  },onErr("c")));
+  unsubs.push(DB.collection("days").orderBy("d","desc").limit(3000).onSnapshot(wait("d",snap=>{
     if(got.d&&snap.nch===0){syncMark("d",snap.fromCache);return}seenCol("days/",snap.docs);
     const nd={};
     snap.docs.forEach(doc=>{const p="days/"+doc.id;nd[doc.id]=isDirty(p)&&S.days[doc.id]?S.days[doc.id]:JSON.parse(JSON.stringify(doc.data()))});
     Object.keys(S.days).forEach(k=>{if(!nd[k]&&isDirty("days/"+k))nd[k]=S.days[k]});
     S.days=nd;got.d=true;ready();syncMark("d",snap.fromCache);
-  },onErr));
-  unsubs.push(DB.collection("goals").onSnapshot(snap=>{
+  }),onErr("d")));
+  unsubs.push(DB.collection("goals").onSnapshot(wait("g",snap=>{
     if(got.g&&snap.nch===0){syncMark("g",snap.fromCache);return}seenCol("goals/",snap.docs);
     const ng={};
     snap.docs.forEach(doc=>{const p="goals/"+doc.id;ng[doc.id]=isDirty(p)&&S.goals[doc.id]?S.goals[doc.id]:JSON.parse(JSON.stringify(doc.data()))});
     Object.keys(S.goals).forEach(k=>{const it=dirty.get("goals/"+k);if(!ng[k]&&it&&it.data!==null)ng[k]=S.goals[k]});
     S.goals=ng;got.g=true;ready();syncMark("g",snap.fromCache);
-  },onErr));
-  unsubs.push(DB.collection("workouts").onSnapshot(snap=>{
+  }),onErr("g")));
+  unsubs.push(DB.collection("workouts").onSnapshot(wait("w",snap=>{
     if(got.w&&snap.nch===0){syncMark("w",snap.fromCache);return}seenCol("workouts/",snap.docs);
     const nw={};
     snap.docs.forEach(doc=>{const p="workouts/"+doc.id;nw[doc.id]=isDirty(p)&&S.wos[doc.id]?S.wos[doc.id]:JSON.parse(JSON.stringify(doc.data()))});
     Object.keys(S.wos).forEach(k=>{const it=dirty.get("workouts/"+k);if(!nw[k]&&it&&it.data!==null)nw[k]=S.wos[k]});
     S.wos=nw;got.w=true;WOS_OK=true;ready();syncMark("w",snap.fromCache);
-  },onErr));
-  unsubs.push(DB.collection("nutri").orderBy("d","desc").limit(400).onSnapshot(snap=>{
+  }),onErr("w")));
+  unsubs.push(DB.collection("nutri").orderBy("d","desc").limit(3000).onSnapshot(wait("u",snap=>{
     if(got.u&&snap.nch===0){syncMark("u",snap.fromCache);return}seenCol("nutri/",snap.docs);
     const nn={};
     snap.docs.forEach(doc=>{const p="nutri/"+doc.id;nn[doc.id]=isDirty(p)&&S.nutri[doc.id]?S.nutri[doc.id]:JSON.parse(JSON.stringify(doc.data()))});
     Object.keys(S.nutri).forEach(k=>{const it=dirty.get("nutri/"+k);if(!nn[k]&&it&&it.data!==null)nn[k]=S.nutri[k]});
     S.nutri=nn;got.u=true;ready();syncMark("u",snap.fromCache);
-  },onErr));
-  unsubs.push(DB.collection("vocab").onSnapshot(snap=>{
+  }),onErr("u")));
+  unsubs.push(DB.collection("vocab").onSnapshot(wait("v",snap=>{
     if(got.v&&snap.nch===0){syncMark("v",snap.fromCache);return}seenCol("vocab/",snap.docs);
     const nv={};
     snap.docs.forEach(doc=>{const p="vocab/"+doc.id;nv[doc.id]=isDirty(p)&&S.voc[doc.id]?S.voc[doc.id]:JSON.parse(JSON.stringify(doc.data()))});
     Object.keys(S.voc).forEach(k=>{const it=dirty.get("vocab/"+k);if(!nv[k]&&it&&it.data!==null)nv[k]=S.voc[k]});
     S.voc=nv;got.v=true;ready();syncMark("v",snap.fromCache);
-  },onErr));
-  unsubs.push(DB.collection("todos").onSnapshot(snap=>{
+  }),onErr("v")));
+  unsubs.push(DB.collection("todos").onSnapshot(wait("t",snap=>{
     if(got.t&&snap.nch===0){syncMark("t",snap.fromCache);return}seenCol("todos/",snap.docs);
     const nt={};
     snap.docs.forEach(doc=>{const p="todos/"+doc.id;nt[doc.id]=isDirty(p)&&S.todos[doc.id]?S.todos[doc.id]:JSON.parse(JSON.stringify(doc.data()))});
     Object.keys(S.todos).forEach(k=>{const it=dirty.get("todos/"+k);if(!nt[k]&&it&&it.data!==null)nt[k]=S.todos[k]});
     S.todos=nt;got.t=true;ready();syncMark("t",snap.fromCache);
-  },onErr));
-  unsubs.push(DB.collection("notes").onSnapshot(snap=>{
+  }),onErr("t")));
+  unsubs.push(DB.collection("notes").onSnapshot(wait("n",snap=>{
     if(got.n&&snap.nch===0){syncMark("n",snap.fromCache);return}seenCol("notes/",snap.docs);
     const nn={};
     snap.docs.forEach(doc=>{const p="notes/"+doc.id;nn[doc.id]=isDirty(p)&&S.notes[doc.id]?S.notes[doc.id]:JSON.parse(JSON.stringify(doc.data()))});
     Object.keys(S.notes).forEach(k=>{if(nn[k])return;const it=dirty.get("notes/"+k);if((it&&it.data!==null)||(k===S.nt.sel&&!S.notes[k].saved))nn[k]=S.notes[k]});
     S.notes=nn;got.n=true;ready();syncMark("n",snap.fromCache);
-  },onErr));
+  }),onErr("n")));
 }
 function resetState(){S.voc={};S.vocC={};if(S.vc)S.vc.q=null;WOS_OK=false;BASE.clear();LIVE={};SRV_ONCE=false;S.dfix={};S.mon={};S.monx={};S.auto={};S.chal=[];S.chalNo=[];S.mdw={};stopFriends();stopHK();S.cmp=[];SH_LAST="";S.nutri={};S.nut=null;S.gym={groups:[],rest:90};S.wos={};S.ngroups=[];S.ggroups=[];S.todos={};S.wgoal=null;S.lastBackup=null;S.habits=[];S.groups=[];S.days={};S.goals={};S.notes={};dirty.clear();pendingN=0}
 
@@ -1943,7 +1961,7 @@ function syncMemEditor(){
   const d=S.days[S.mem.sel]||{},v=getHappy(d);
   const ak=$("#me-ask");if(ak)ak.hidden=!(memAsk(d)&&document.activeElement!==$("#me-note"));
   const cb=document.querySelector("[data-act=memClearVal]");if(cb)cb.hidden=!Number.isFinite(v);
-  const db=document.querySelector("[data-act=memDel]");if(db)db.hidden=!(Number.isFinite(v)||d.note||d.star);
+  const db=document.querySelector("[data-act=memDel]");if(db)db.hidden=!(Number.isFinite(v)||d.note||d.star||auN(d));
   const lab=$("#me-val");if(lab)lab.innerHTML=hLabel(v);
   const rg=$("#me-range");if(rg){rg.classList.toggle("unset",!Number.isFinite(v));if(document.activeElement!==rg)rg.value=Number.isFinite(v)?v:0}
   const nm=$("#me-num");if(nm&&document.activeElement!==nm)nm.value=Number.isFinite(v)?Math.round(v):"";
@@ -2183,7 +2201,7 @@ function drawWeightChart(){
   const box=$("#wt-chart");if(!box)return;
   const t=todayK(),st=rangeStartFor(S.wt.range,d=>!!d&&Number.isFinite(d.w)),n=diffD(st,t),keys=wKeys();
   const pts=[];keys.forEach(k=>{const i=diffD(st,k);if(i>=0&&i<=n)pts.push({i:i,k:k,v:S.days[k].w})});
-  const all=keys.map(k=>[diffD(st,k),S.days[k].w]);const av=rolling(all,7).filter(p=>p[0]>=0);
+  const all=keys.filter(k=>!wSpike(k)).map(k=>[diffD(st,k),S.days[k].w]);const av=rolling(all,7).filter(p=>p[0]>=0);
   let mn=Infinity,mx=-Infinity;pts.forEach(p=>{mn=Math.min(mn,p.v);mx=Math.max(mx,p.v)});
   if(!pts.length){mn=60;mx=90}
   const wg=+S.wgoal,hasG=Number.isFinite(wg)&&wg>0;if(hasG){mn=Math.min(mn,wg);mx=Math.max(mx,wg)}if(mx-mn<2){const c=(mx+mn)/2;mn=c-1;mx=c+1}
@@ -2786,10 +2804,10 @@ function suggestEx(w,e){
   const sets=e.sets.map((s,i)=>{
     const ref=last[Math.min(i,last.length-1)];let W=+ref.w||0;if(!(W>0))return null;
     const reps=x=>30*(E/x-1)-i*d-t;let k=0;
-    while(reps(W)>R.hi+.5&&k<10){W+=R.step;k++}
+    while(!low&&reps(W)>R.hi+.5&&k<10){W+=R.step;k++}
     while(reps(W)<R.lo-.5&&W-R.step>0&&k>-10){W-=R.step;k--}
     if(k>0)up=true;if(k<0)down=true;
-    W=Math.round(W*100)/100;return {w:W,r:Math.max(1,Math.round(reps(W)))};
+    W=Math.round(W*100)/100;let n=Math.max(1,Math.round(reps(W)));if(low&&+ref.r>0&&W>=+ref.w)n=Math.min(n,+ref.r);return {w:W,r:n};
   });
   return {E:E,prevE:prevE,today:doneE>0,d:d,R:R,sets:sets,up:up,down:down,ei:w.ex.indexOf(e),low:low,t:t};
 }
@@ -2904,7 +2922,7 @@ function woView(w){
       (exPn(e.eid)?'<div class="lbl sw-pn" style="margin:2px 0 4px">في إشعار الراحة: <bdi>'+esc(exPn(e.eid))+'</bdi></div>':"")+
       (sg&&e.sets.some(x=>!x.done)?'<div class="sw-sug"><b>اقتراح اليوم</b> '+sugText(sg)+sugNums(sg,prev,e)+'</div>':"")+
       '<div class="sw-tbl"><div class="sw-r sw-hd"><span>الجولة</span><span>السابق</span><span>'+(exKind(e)==="time"?"الوقت":"العدات")+'</span><span>'+(exKind(e)==="bw"?"":"كغم")+'</span><span>'+(exKind(e)==="time"?"":ICON.check)+'</span></div>'+
-      e.sets.map((st,si)=>{const p=prev&&prev[si],ids="ws-"+ei+"-"+si,q=sg&&sg.sets[si],pl=lastSet(prev,si),ph=pl?{w:pl.w,r:pl.r}:(q||null);
+      e.sets.map((st,si)=>{const p=prev&&prev[si],ids="ws-"+ei+"-"+si,q=sg&&sg.sets[si],pl=lastSet(prev,si),ph=mcLow(w)&&q?q:pl?{w:pl.w,r:pl.r}:(q||null);
         const kd=exKind(e);
         if(kd==="time")return '<div class="sw-r'+(st.done?" done":"")+(st.run?" run":"")+'"><span class="sw-n num">'+(si+1)+'</span><span class="sw-p num">'+(p?L(setVal(e,p)):"—")+'</span>'+
           '<span class="sw-tm num'+(st.run&&st.run>Date.now()?" cd":"")+'" data-tr="'+ei+'-'+si+'">'+(st.run?trTxt(st):st.done?fmtS(+st.r||0):(pl?'<span class="muted">'+fmtS(+pl.r||0)+'</span>':"0:00"))+'</span>'+
@@ -3111,6 +3129,7 @@ function openGymSet(){
     if(fd.get("cd"))delete S.gym.cd;else S.gym.cd=false;if(fd.get("wl"))delete S.gym.wl;else S.gym.wl=false;if(fd.get("sug"))delete S.gym.sug;else S.gym.sug=false;if(fd.get("mc"))S.gym.mc=1;else delete S.gym.mc;
     {const bk=pcClean(fd.get("bqk")),bp=bqParse(fd.get("bqt"),fd.get("bqu")),bt=bp.tok,bu=bp.url,bon=!!fd.get("bq");
       if(bon&&(!/api\.day\.app\/[A-Za-z0-9]{8,64}/.test(bk)||!bt)){const e=$("#gs-err");e.textContent="لتفعيل Bark ضع رابط Bark ورمز QStash.";e.hidden=false;return}
+      if(!bon&&!bk&&!bt)delete S.gym.bq;
       if(bon||bk||bt){S.gym.bq={on:bon?1:0,bark:bk,tok:bt};if(bu)S.gym.bq.qurl=bu;const sn=String(fd.get("bqs")||"").trim();if(sn&&sn!=="alarm")S.gym.bq.snd=sn;if(fd.get("bqc"))S.gym.bq.call=1}}
     saveConfig();closeSheet();render();wakeSync();
   });
@@ -3194,16 +3213,17 @@ function woEditHTML(){
       '<button class="chip-link" type="button" data-act="weSetAdd" data-e="'+ei+'" style="align-self:flex-start">+ جولة</button></div>').join("")+
     '<p class="err" id="we-err" hidden></p><div class="row"><button class="btn pri" type="submit">حفظ التعديل</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div></form>';
 }
+const cdPart=(e,st)=>exKind(e)==="cardio"&&(+st.ws>0||+st.pw>0); // a cardio stopped before its first full round: 0 rounds, but real work time
 function woEditSubmit(){
   weSync();const err=$("#we-err"),bad=m=>{err.textContent=m;err.hidden=false};
   if(WE._live){if(!WE.gname.trim())return bad("اكتب اسم الجلسة.");
-    for(const e of WE.ex)for(const st of e.sets){if(st.done&&!(+st.r>0))return bad("كل جولة منجزة تحتاج عدداً أكبر من صفر، أو احذفها.");if(st.done&&(st.w===""||!(+st.w>=0)))st.w="0"}
+    for(const e of WE.ex)for(const st of e.sets){if(st.done&&!(+st.r>0)&&!cdPart(e,st))return bad("كل جولة منجزة تحتاج عدداً أكبر من صفر، أو احذفها.");if(st.done&&(st.w===""||!(+st.w>=0)))st.w="0"}
     const cur=S.wos[WE.id];if(!cur||cur.end){WE=null;closeSheet();render();return}
     cur.gname=WE.gname.trim();cur.ex=WE.ex.filter(e=>e.sets.length).map(e=>{const o=Object.assign({},e);delete o._live;return o});
     saveWo(cur.id);tplSync(cur);WE=null;closeSheet();render();return}
   if(!WE.gname.trim())return bad("اكتب اسم الجلسة.");if(!/^\d{4}-\d{2}-\d{2}$/.test(WE.date)||WE.date>todayK())return bad("اختر يوماً حتى اليوم.");
   if(!(WE._min>=1&&WE._min<=300))return bad("المدة من 1 إلى 300 دقيقة.");
-  for(const e of WE.ex)for(const st of e.sets){if(!(+st.r>0))return bad("كل جولة تحتاج عدد عدات أكبر من صفر، أو احذفها.");if(st.w===""||!(+st.w>=0))st.w="0"}
+  for(const e of WE.ex)for(const st of e.sets){if(!(+st.r>0)&&!cdPart(e,st))return bad("كل جولة تحتاج عدد عدات أكبر من صفر، أو احذفها.");if(st.w===""||!(+st.w>=0))st.w="0"}
   const cur=S.wos[WE.id];if(!cur){closeSheet();render();return}
   const d0=parse(WE.date),old=new Date(cur.start);d0.setHours(old.getHours(),old.getMinutes(),old.getSeconds(),0);
   cur.gname=WE.gname.trim();cur.date=WE.date;cur.start=d0.toISOString();delete cur.s0;cur.end=new Date(d0.getTime()+WE._min*60000).toISOString();
@@ -3537,7 +3557,7 @@ function vNut(){
       '<div class="row" style="gap:16px"><button class="chip-link" data-act="nQuick" data-m="'+m+'">سعرات سريعة</button>'+(!me.length&&ym.length?'<button class="chip-link" data-act="nCopy" data-m="'+m+'">نسخ '+mn+' أمس ('+ym.length+')</button>':"")+(me.length>1?'<button class="chip-link" data-act="nSaveMeal" data-m="'+m+'">حفظ كوجبة جاهزة</button>':"")+'</div></section>'});
   // status
   const stt='<section class="panel sec"><div class="sec-h"><h2>حالة تسجيل اليوم</h2></div><div class="row"><button class="nchip'+(d.st==="done"?" on":"")+'" data-act="nSt" data-v="done">اكتمل التسجيل</button><button class="nchip'+(d.st==="part"?" on":"")+'" data-act="nSt" data-v="part">يوم ناقص</button><button class="nchip bust'+(d.st==="bust"?" on":"")+'" data-act="nSt" data-v="bust">يوم تخريب</button></div>'+
-    '<p class="lbl" style="margin:0">«اكتمل» ينجز مهمة تسجيل الأكل إن وجدت. اليوم الناقص لا يدخل في معايرة الحرق، وكذلك أي يوم سجلت فيه أقل من نصف حرقك المقدّر ما لم تعلّمه مكتملاً. «يوم تخريب» لما تخرج عن خطتك ولا تعرف كم أكلت: لا يدخل أكله في أي متوسط ولا في المعايرة، وأوزان الأيام '+L(BUST_DAYS)+' التالية لا تدخل في المتوسط والاتجاه والمعايرة.</p></section>';
+    '<p class="lbl" style="margin:0">«اكتمل» ينجز مهمة تسجيل الأكل إن وجدت. اليوم الناقص لا يدخل في معايرة الحرق، وكذلك أي يوم سجلت فيه أقل من نصف حرقك المقدّر ما لم تعلّمه مكتملاً. «يوم تخريب» لما تخرج عن خطتك ولا تعرف كم أكلت: لا يدخل أكله في أي متوسط ولا في المعايرة، و'+(BUST_DAYS===1?'وزن اليوم التالي لا يدخل':'أوزان الأيام '+L(BUST_DAYS)+' التالية لا تدخل')+' في المتوسط والاتجاه والمعايرة.</p></section>';
   const act=actHTML(k);
   return s+'<div class="tg"><div class="tg-main">'+sum+meals+'</div><div class="tg-side">'+act+stt+'</div></div>';
 }
@@ -3781,7 +3801,7 @@ function cookRender(){const r=cookSrc();if(!r){cookClose();return}const st=r.st|
      '<div class="ck-body"><div class="ck-k">الخطوة <span class="num">'+L(i+1)+'</span> من <span class="num">'+L(n)+'</span></div><div class="ck-t" dir="auto">'+esc(st[i])+'</div>'+(i+1<n?'<div class="ck-nx lbl" dir="auto">التالية: '+esc(st[i+1])+'</div>':"")+'</div>'+
      '<div class="ck-nav"><button class="btn" data-act="cookPrev"'+(i===0?" disabled":"")+'>السابق</button><button class="btn pri ck-next" data-act="cookNext">'+(i+1<n?"التالي":"انتهيت")+'</button></div>');
   const nb=el.querySelector(".ck-next");if(nb)nb.focus({preventScroll:true})}
-document.addEventListener("keydown",e=>{if(!COOK||!$("#cook"))return;if(e.key==="Escape"){cookClose()}else if(e.key==="ArrowLeft"||e.key===" "||e.key==="Enter"){e.preventDefault();COOK.i=Math.min(COOK.i+1,((cookSrc()||{}).st||[]).length);cookRender()}else if(e.key==="ArrowRight"){e.preventDefault();COOK.i=Math.max(0,COOK.i-1);cookRender()}});
+document.addEventListener("keydown",e=>{if(!COOK||!$("#cook"))return;if(e.key==="Escape"){cookClose()}else if(e.key==="ArrowLeft"||e.key===" "||e.key==="Enter"){if(e.key!=="ArrowLeft"&&e.target.closest&&e.target.closest("#cook button"))return;e.preventDefault();COOK.i=Math.min(COOK.i+1,((cookSrc()||{}).st||[]).length);cookRender()}else if(e.key==="ArrowRight"){e.preventDefault();COOK.i=Math.max(0,COOK.i-1);cookRender()}});
 function openRecipe(r,backLog){
   RD=r?JSON.parse(JSON.stringify(r)):{id:uid(),n:"",it:[],tw:null,sv:null,created:new Date().toISOString(),isNew:true};
   RD_BACK=backLog||null;
@@ -4335,7 +4355,7 @@ function chalPointsWith(u){let me=0,fr=0;S.chal.filter(c=>chOther(c)===u&&chFrie
 function chalInvites(){
   if(!DB||!DB.uid)return [];const out=[];
   S.cmp.forEach(f=>{const fr=S.fr[f.uid];if(!fr||!fr.ch)return;Object.keys(fr.ch).forEach(id=>{const c=fr.ch[id];
-    if(c&&c.to===DB.uid&&c.by===f.uid&&!c.e&&!S.chal.some(x=>x.id===id)&&!S.chalNo.includes(id))out.push(Object.assign({id:id},c))})});
+    if(CI_ID.test(id)&&c&&c.to===DB.uid&&c.by===f.uid&&!c.e&&!S.chal.some(x=>x.id===id)&&!S.chalNo.includes(id))out.push(Object.assign({id:id},c))})});
   return out;
 }
 // timer challenges (c.tq = minutes per step): progress is in minutes, taken from the challenge's work timer.
@@ -4360,7 +4380,7 @@ function chalHTML(){
   if(!S.cmp.length)return s+'<p class="small" style="margin:0">أضف صديقاً من الإعدادات ← المقارنة مع صديق، ثم ضعا هدفاً واحداً تتسابقان عليه: مثلاً قراءة 300 صفحة، أو 50 كم مشي.</p></section>';
   const inv=chalInvites();
   s+=inv.map(c=>'<div class="chinv"><b><bdi>'+esc(chName(c.by))+'</bdi> يدعوك لتحدٍّ: <bdi>'+esc(c.n)+'</bdi></b><span class="lbl">'+(+c.t>0?'الهدف '+L(amt(c.t))+esc(unitTxt(c))+' · ':'بلا كمية محددة · ')+(isTq(c)?'بالمؤقت كل '+c.tq+' دقائق · ':'')+'من '+esc(fShort(c.from))+(c.end?' إلى '+esc(fShort(c.end)):' · بلا موعد نهاية')+'</span>'+
-    '<div class="row"><button class="btn pri sm" data-act="chAcc" data-id="'+c.id+'">انضمام</button><button class="btn sm" data-act="chNo" data-id="'+c.id+'">رفض</button></div></div>').join("");
+    '<div class="row"><button class="btn pri sm" data-act="chAcc" data-id="'+esc(c.id)+'">انضمام</button><button class="btn sm" data-act="chNo" data-id="'+esc(c.id)+'">رفض</button></div></div>').join("");
   if(!S.chal.filter(c=>!c.hide).length&&!inv.length)s+='<p class="small" style="margin:0">لا تحديات بعد. التحدي هدف واحد بينكما، وكل واحد يسجّل تقدّمه. أول من يصل للهدف يفوز، وإن حددتما موعد نهاية ولم يصل أحد فالأكثر تقدماً يفوز.</p>';
   return s+'</section>';
 }
@@ -4369,6 +4389,9 @@ function chalCards(fg){if(S.mode!=="db")return "";const vis=S.chal.filter(c=>!c.
 const CI_MAX=12,CI_FULL=1600,CI_THUMB=360,CI_B64=900000,CI={};   // CI: path -> data URL (or false while loading / missing)
 function toast(m){let el=document.getElementById("dt-toast");if(!el){el=document.createElement("div");el.id="dt-toast";el.className="toast";el.setAttribute("role","status");el.setAttribute("aria-live","polite");document.body.appendChild(el)}
   el.textContent=m;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{el.hidden=true},4000)}
+const CI_ID=/^[A-Za-z0-9]{1,40}$/;
+// a photo is shown only if it is a plain image: type and base64 text are checked, whoever wrote it
+const ciURL=x=>x&&typeof x.d==="string"&&/^[A-Za-z0-9+/]+=*$/.test(x.d)?"data:"+(/^image\/(jpeg|png|webp)$/.test(x.m)?x.m:"image/jpeg")+";base64,"+x.d:null;
 const ciPath=(own,id,th)=>"cimg/"+own+"_"+id+(th?"_t":"");
 function ciEnc(bmp,side,q0){const s=Math.min(1,side/Math.max(bmp.width,bmp.height));let w=Math.max(1,Math.round(bmp.width*s)),h=Math.max(1,Math.round(bmp.height*s)),q=q0;
   for(let i=0;i<8;i++){const cv=document.createElement("canvas");cv.width=w;cv.height=h;const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(bmp,0,0,w,h);
@@ -4377,15 +4400,18 @@ function ciEnc(bmp,side,q0){const s=Math.min(1,side/Math.max(bmp.width,bmp.heigh
 async function ciAdd(cid,files){const c=S.chal.find(x=>x.id===cid);if(!c||!DB||!DB.rawSet)return;c.im=c.im||[];const other=chOther(c),room=CI_MAX-c.im.length;
   const fl=[...files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name)).slice(0,Math.max(0,room));
   if(!fl.length){toast(room>0?"اختر صورة.":"وصلت الحد: "+CI_MAX+" صورة لكل واحد في التحدي.");return}
-  let ok=0,bad=0;toast("جارٍ رفع "+(fl.length===1?"الصورة":fl.length+" صور")+"…");
+  let ok=0,bad=0,wt=0,slow=!navigator.onLine;toast("جارٍ رفع "+(fl.length===1?"الصورة":fl.length+" صور")+"…");
+  const put=()=>{saveConfig();SH_LAST="";queueShare();render()};
   for(const f of fl){try{const bmp=await createImageBitmap(f),full=ciEnc(bmp,CI_FULL,0.82),th=ciEnc(bmp,CI_THUMB,0.7);if(bmp.close)bmp.close();if(!full||!th){bad++;continue}
-      const id=uid(),at=new Date().toISOString(),r=[DB.uid].concat(other&&other!==DB.uid?[other]:[]),base={o:DB.uid,r:r,c:cid,m:"image/jpeg",at:at};
-      await DB.rawSet(ciPath(DB.uid,id,true),Object.assign({d:th.d,w:th.w,h:th.h,t:1},base));
-      await DB.rawSet(ciPath(DB.uid,id),Object.assign({d:full.d,w:full.w,h:full.h},base));
+      const id=uid(),at=new Date().toISOString(),r=[DB.uid].concat(other&&other!==DB.uid?[other]:[]),base={o:DB.uid,r:r,c:cid,m:"image/jpeg",at:at},c2=S.chal.find(x=>x.id===cid);if(!c2){bad++;continue}
+      const drop=()=>{[true,false].forEach(t=>{const p=ciPath(DB.uid,id,t);delete CI[p];if(DB.rawDel)DB.rawDel(p).catch(()=>{})});const c3=S.chal.find(x=>x.id===cid);if(c3&&(c3.im||[]).some(x=>x.id===id)){c3.im=c3.im.filter(x=>x.id!==id);put()}};
       CI[ciPath(DB.uid,id,true)]="data:image/jpeg;base64,"+th.d;CI[ciPath(DB.uid,id)]="data:image/jpeg;base64,"+full.d;
-      const c2=S.chal.find(x=>x.id===cid);if(c2){c2.im=c2.im||[];c2.im.push({id:id,at:at})}ok++}catch(e){bad++}}
-  if(ok){saveConfig();SH_LAST="";queueShare();render()}
-  toast(ok?(ok===1?"رُفعت الصورة.":"رُفعت "+ok+" صور.")+(bad?" "+bad+" لم تُرفع.":""):"تعذّر رفع الصور. تأكد من الاتصال، ومن نشر قواعد قاعدة البيانات الجديدة.")}
+      // the database keeps both pieces on the device and sends them when it can; the promise settles only on the server's answer
+      const up=Promise.all([DB.rawSet(ciPath(DB.uid,id,true),Object.assign({d:th.d,w:th.w,h:th.h,t:1},base)),DB.rawSet(ciPath(DB.uid,id),Object.assign({d:full.d,w:full.w,h:full.h},base))]).then(()=>1,()=>-1);
+      c2.im=c2.im||[];c2.im.push({id:id,at:at});put();
+      const q=await Promise.race([up,sleep(slow?800:12000).then(()=>0)]);
+      if(q===1)ok++;else if(q<0){drop();bad++}else{wt++;slow=true;up.then(v=>{if(v<0){drop();toast("رُفضت صورة ولم تُرفع. تأكد من نشر قواعد قاعدة البيانات الجديدة.")}})}}catch(e){bad++}}
+  toast(ok||wt?(ok?(ok===1?"رُفعت الصورة.":"رُفعت "+ok+" صور."):"")+(wt?(ok?" ":"")+(wt===1?"صورة واحدة محفوظة":wt+" صور محفوظة")+" على هذا الجهاز، وتُرفع عند رجوع الاتصال.":"")+(bad?" "+bad+" لم تُرفع.":""):"تعذّر رفع الصور. تأكد من الاتصال، ومن نشر قواعد قاعدة البيانات الجديدة.")}
 // images from a clipboard event or ClipboardItem list -> File[]
 function ciClipFiles(items){const out=[];[...(items||[])].forEach((it,i)=>{if(it&&it.kind==="file"&&/^image\//.test(it.type)){const f=it.getAsFile();if(f)out.push(f.name&&f.name!=="image.png"?f:new File([f],"paste-"+i+"."+(f.type.split("/")[1]||"png"),{type:f.type}))}});return out}
 async function ciPasteBtn(cid){
@@ -4400,12 +4426,15 @@ document.addEventListener("paste",e=>{const z=e.target&&e.target.closest&&e.targ
   const fl=ciClipFiles(e.clipboardData&&e.clipboardData.items);
   if(!fl.length){const er=$("#ci-pz-err");if(er){er.textContent="ما وصلت صورة. انسخ الصورة نفسها، لا رابطها أو ملفها من مدير الملفات.";er.hidden=false}return}
   const cid=z.dataset.c;closeSheet();ciAdd(cid,fl)});
-function ciLoad(p){if(p in CI)return;CI[p]=false;if(!DB||!DB.rawGet)return;
-  DB.rawGet(p).then(x=>{CI[p]=x&&x.d?"data:"+(x.m||"image/jpeg")+";base64,"+x.d:null;ciPaint(p)}).catch(()=>{CI[p]=null;ciPaint(p)})}
-function ciPaint(p){document.querySelectorAll('[data-ci="'+p+'"]').forEach(el=>{const u=CI[p];if(el.tagName==="IMG"){if(u)el.src=u;else el.closest(".cith")&&el.closest(".cith").classList.add("miss")}})}
+const CI_F={}; // when each missing photo last failed: tried again after 20 s, on the next drawing of the page
+function ciLoad(p){if(p in CI&&!(CI[p]===null&&Date.now()-(CI_F[p]||0)>20000))return;if(!DB||!DB.rawGet)return;CI[p]=false;
+  const no=()=>{CI[p]=null;CI_F[p]=Date.now();ciPaint(p)};
+  DB.rawGet(p).then(x=>{const u=ciURL(x);if(!u)return no();CI[p]=u;ciPaint(p)}).catch(no)}
+window.addEventListener("online",()=>{Object.keys(CI_F).forEach(p=>{if(CI[p]===null)delete CI[p];delete CI_F[p]});if(S.tab==="goals")render()});
+function ciPaint(p){document.querySelectorAll('[data-ci="'+p+'"]').forEach(el=>{const u=CI[p];if(el.tagName==="IMG"){const box=el.closest(".cith");if(u)el.src=u;if(box)box.classList.toggle("miss",!u)}})}
 function ciThumbs(c){const fs=chFriendSide(c),nm=chName(chOther(c)),mine=(c.im||[]).map(i=>({o:DB&&DB.uid,id:i.id,at:i.at,me:1})),
-  his=(fs&&fs.im||[]).map(i=>({o:chOther(c),id:i.id,at:i.at,me:0})),all=mine.concat(his).sort((a,b)=>a.at<b.at?1:-1);
-  const th=x=>{const p=ciPath(x.o,x.id,true),u=CI[p];if(u===undefined)setTimeout(()=>ciLoad(p),0);return '<button class="cith'+(u===null?" miss":"")+'" data-act="ciView" data-o="'+esc(x.o)+'" data-i="'+esc(x.id)+'" data-c="'+c.id+'" aria-label="صورة"><img alt="" data-ci="'+p+'"'+(u?' src="'+u+'"':"")+'><span class="ciwho '+(x.me?"a":"w")+'">'+(x.me?"أنت":esc(nm))+'</span></button>'};
+  his=(fs&&Array.isArray(fs.im)?fs.im:[]).filter(i=>i&&CI_ID.test(i.id)&&typeof i.at==="string").slice(0,CI_MAX).map(i=>({o:chOther(c),id:i.id,at:i.at,me:0})),all=mine.concat(his).sort((a,b)=>a.at<b.at?1:-1);
+  const th=x=>{const p=ciPath(x.o,x.id,true),u=CI[p];if(u===undefined||u===null)setTimeout(()=>ciLoad(p),0);return '<button class="cith'+(u===null?" miss":"")+'" data-act="ciView" data-o="'+esc(x.o)+'" data-i="'+esc(x.id)+'" data-c="'+c.id+'" aria-label="صورة"><img alt="" data-ci="'+esc(p)+'"'+(u?' src="'+u+'"':"")+'><span class="ciwho '+(x.me?"a":"w")+'">'+(x.me?"أنت":esc(nm))+'</span></button>'};
   return all.length?'<div class="cigrid">'+all.map(th).join("")+'</div>':""}
 function chalCard(c){
   const st=chalState(c),nm=chName(chOther(c)),mine=DB&&c.by===DB.uid,t=+c.t||0,scale=t>0?t:Math.max(st.a,st.b,1e-9),pc=v=>Math.min(100,Math.round(v/scale*100));
@@ -4905,7 +4934,7 @@ function render(force){
   pendingRender=false;
   document.querySelectorAll("nav.tabs button").forEach(b=>{const on=b.dataset.t===S.tab;b.classList.toggle("on",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
   const nav=$("nav.tabs");if(nav)nav.hidden=!(S.mode==="db"||S.mode==="local");navMore();
-  if(S.mode==="loading"){v.innerHTML='<div class="loading">جارٍ فتح السجل…</div>';return}
+  if(S.mode==="loading"){v.innerHTML=HOLD?holdHTML():'<div class="loading">جارٍ فتح السجل…</div>';return}
   if(S.mode==="auth"){v.innerHTML=authHTML();return}
   if(S.mode==="setup"){v.innerHTML=setupHTML();return}
   CH=[];enReset();
@@ -5112,7 +5141,10 @@ function openLog(g){
 
 /* ---------- export ---------- */
 function doExport(){
-  const data=JSON.stringify({exported:new Date().toISOString(),habits:S.habits,groups:S.groups,days:S.days,goals:S.goals,notes:S.notes,wgoal:S.wgoal,ngroups:S.ngroups,ggroups:S.ggroups,todos:S.todos,gym:S.gym,wos:S.wos,nutri:S.nutri,nut:S.nut,
+  if(S.mode==="loading"||NOLOAD.size){toast("بياناتك لم تكتمل على هذا الجهاز بعد، فلن يُصدَّر ملف ناقص. أعد المحاولة بعد فتح السجل.");return}
+  // the notification keys and the steps code are secrets, and an import never restores them: they stay out of the file
+  const gymX=Object.assign({},S.gym),nutX=S.nut?Object.assign({},S.nut):S.nut;["bq","pc","nt","sc"].forEach(k=>{delete gymX[k]});if(nutX)delete nutX.hk;
+  const data=JSON.stringify({exported:new Date().toISOString(),habits:S.habits,groups:S.groups,days:S.days,goals:S.goals,notes:S.notes,wgoal:S.wgoal,ngroups:S.ngroups,ggroups:S.ggroups,todos:S.todos,gym:gymX,wos:S.wos,nutri:S.nutri,nut:nutX,
     chal:S.chal,chalNo:S.chalNo,mdw:S.mdw,dfix:S.dfix,cmp:S.cmp,cmpS:S.cmpS,ui:S.ui,mon:S.mon,monx:S.monx,auto:S.auto,voc:S.voc,vocC:S.vocC},null,1);
   try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download="daftar-backup-"+todayK()+".json";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}catch(e){}
   S.lastBackup=new Date().toISOString();saveConfig();render();
@@ -5134,7 +5166,7 @@ function settingsHTML(){
     '<div class="fld"><span class="lbl2">شريط الأقسام على الهاتف</span><div class="seg2" role="radiogroup" aria-label="مكان شريط الأقسام"><label><input type="radio" name="navpos" value=""'+(navTop()?"":" checked")+'><span>أسفل الشاشة</span></label><label><input type="radio" name="navpos" value="top"'+(navTop()?" checked":"")+'><span>أعلى الشاشة</span></label></div><span class="lbl">يُحفظ على هذا الجهاز فقط. على الكمبيوتر الشريط دائماً في الأعلى.</span></div>'+
     cmpSettingsHTML()+
     '<div class="fld"><span class="lbl2">نسخة احتياطية</span>'+backupLine()+'<div class="row"><button class="btn sm" data-act="export">تصدير ملف</button><label class="btn sm filebtn">استيراد ملف<input id="imp-file" type="file" accept=".json,application/json"></label></div>'+
-      '<span class="lbl">الاستيراد يضيف من الملف ما ليس عندك فقط، ولا يغيّر ولا يحذف شيئاً موجوداً. الملف يحفظ كل بياناتك، ومنها التحديات والأسابيع المقفلة والأصدقاء.</span><p class="err" id="imp-err" hidden></p></div>'+
+      '<span class="lbl">الاستيراد يضيف من الملف ما ليس عندك فقط، ولا يغيّر ولا يحذف شيئاً موجوداً. الملف يحفظ كل بياناتك، ومنها التحديات والأسابيع المقفلة والأصدقاء، ما عدا التسجيلات الصوتية وصور التحديات ومفاتيح الإشعارات ورمز الخطوات.</span><p class="err" id="imp-err" hidden></p></div>'+
     (!embedded&&S.mode==="db"?'<div class="fld"><span class="lbl2">مشروع المزامنة</span><div class="row"><button class="btn sm danger" data-act="resetCfg">تغيير إعدادات المشروع على هذا الجهاز</button></div></div>':"")+
     '<div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div></div>';
 }
@@ -5162,6 +5194,11 @@ async function applyImport(o){
     if(isO(o.gym.pn)){S.gym.pn=S.gym.pn||{};Object.keys(o.gym.pn).forEach(id=>{if(S.gym.pn[id]===undefined)S.gym.pn[id]=o.gym.pn[id]})}}
   if(isO(o.nut)){const N=NUT(),inc=clone(o.nut);["foods","recipes","meals","units"].forEach(k=>{if(isO(inc[k]))Object.keys(inc[k]).forEach(id=>{if(!N[k][id])N[k][id]=inc[k][id]})});
     if(!nProf()&&inc.prof)["prof","rate","pkg","fpct","tmode","gmet"].forEach(k=>{if(inc[k]!==undefined)N[k]=inc[k]})}
+  // single settings of the gym and nutrition pages: only the ones not set here; never the notification keys or the steps code
+  const addSet=(mine,inc,skip)=>Object.keys(inc).forEach(k=>{if(mine[k]===undefined&&!skip.includes(k)&&(inc[k]===null?false:typeof inc[k]!=="object"))mine[k]=inc[k]});
+  if(isO(o.gym))addSet(S.gym,o.gym,["groups","rest","xn","pn","bq"]);
+  if(isO(o.nut))addSet(NUT(),o.nut,["hk","rate","pkg","fpct","tmode","gmet"]);
+  if(isO(o.mdw)){S.mdw=S.mdw||{};Object.keys(o.mdw).forEach(u=>{if(!/^[A-Za-z0-9]{20,64}$/.test(u)||!isO(o.mdw[u]))return;Object.keys(o.mdw[u]).forEach(w=>{if(/^\d{4}-\d{2}-\d{2}$/.test(w)&&o.mdw[u][w]){(S.mdw[u]=S.mdw[u]||{})[w]=1}})})}
   // challenges, finished weeks, friends and the look: added only when missing here
   if(isO(o.mon))Object.keys(o.mon).forEach(m=>{if(!monOk(m)||!Array.isArray(o.mon[m]))return;if(!Array.isArray(S.mon[m]))S.mon[m]=[];addById(S.mon[m],o.mon[m].filter(t=>t&&t.id&&typeof t.n==="string"))});
   if(isO(o.auto)&&!Object.keys(S.auto||{}).length){const A={};["mem","rev"].forEach(t=>{if(/^\d{4}-\d{2}-\d{2}$/.test(o.auto[t]||""))A[t]=o.auto[t]});S.auto=A}
@@ -5352,7 +5389,7 @@ document.addEventListener("click",e=>{
     // reopen a finished session as the live one; its clock carries on from where it stopped (the time it sat finished is not counted)
     case "woResume":{const w=S.wos[id];if(!w||!w.end)break;const cur=activeWo();
       if(cur&&cur.id!==w.id){b.textContent="أنهِ الجلسة الجارية أولاً";setTimeout(()=>{if(b.isConnected)b.textContent="إكمال التمرين"},3000);break}
-      const gap=Math.max(0,Date.now()-new Date(w.end).getTime());if(!w.s0)w.s0=w.start;w.start=new Date(new Date(w.start).getTime()+gap).toISOString();w.end=null;woRestore(w);
+      const gap=Math.max(0,Date.now()-new Date(w.end).getTime());if(!w.s0)w.s0=w.start;w.start=new Date(new Date(w.start).getTime()+gap).toISOString();w.end=null;(w.ex||[]).forEach(x=>(x.sets||[]).forEach(q=>{if(+q.t>0)q.t=+q.t+gap}));woRestore(w);
       if(S.gsel===w.id)S.gsel=null;closeSheet();saveWo(w.id);unlockAudio();render();window.scrollTo(0,0);break}
     case "woEdit":{const w=S.wos[id];if(w&&w.end)openWoEdit(w);break}
     case "weSetDel":if(WE){weSync();const e2=WE.ex[+b.dataset.e];if(e2){e2.sets.splice(+b.dataset.s,1);if(!e2.sets.length)WE.ex.splice(+b.dataset.e,1)}card.innerHTML=woEditHTML()}break;
@@ -5413,6 +5450,7 @@ document.addEventListener("click",e=>{
     case "gtLog":openSheet(gtLogHTML(b.dataset.g),null);break;
     case "gtDel":{const key=b.dataset.g,g=gtObj(key),k=b.dataset.k;if(!g||!g.tm||!g.tm.d)break;if(!confirmArm[a+key+k]){confirmArm[a+key+k]=1;b.textContent="اضغط مرة أخرى";setTimeout(()=>{delete confirmArm[a+key+k];if(b.isConnected)b.textContent="حذف"},4000);break}
       delete confirmArm[a+key+k];delete g.tm.d[k];gtSave(key,g);card.innerHTML=gtLogHTML(key);render();break}
+    case "holdRetry":location.reload();break;
     case "bannerX":bannerMsg="";render();break;
     case "settings":openSheet(settingsHTML(),settingsSubmit);break;
     case "signOut":closeSheet();flushAll();if(FB)FB.UM.signOut(FB.auth);break;
@@ -5422,7 +5460,7 @@ document.addEventListener("click",e=>{
     case "localOnly":try{localStorage.setItem("dt-localonly","1")}catch(er){}S.mode="local";loadLocal();migrateX();setSync();render(true);break;
     case "syncSetup":try{localStorage.removeItem("dt-localonly")}catch(er){}location.reload();break;
     case "resetCfg":{if(confirmArm[a]){try{localStorage.removeItem("dt-fbcfg")}catch(er){}location.reload()}else{confirmArm[a]=1;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm[a]},4000)}break}
-    case "impGo":{if(!IMP)break;b.disabled=true;b.textContent="جارٍ الاستيراد…";applyImport(IMP).then(()=>{IMP=null;closeSheet();render(true)}).catch(er=>{const e2=$("#imp-err2");if(e2){e2.textContent="تعذّر الاستيراد: "+((er&&er.code)||"خطأ");e2.hidden=false}b.disabled=false;b.textContent="استيراد"});break}
+    case "impGo":{if(!IMP)break;if(S.mode!=="local"&&!srvNow()){const e2=$("#imp-err2");if(e2){e2.textContent="انتظر حتى تكتمل المزامنة مع حسابك، ثم أعد المحاولة. لم يُستورد شيء.";e2.hidden=false}break}b.disabled=true;b.textContent="جارٍ الاستيراد…";applyImport(IMP).then(()=>{IMP=null;closeSheet();render(true)}).catch(er=>{const e2=$("#imp-err2");if(e2){e2.textContent="تعذّر الاستيراد: "+((er&&er.code)||"خطأ");e2.hidden=false}b.disabled=false;b.textContent="استيراد"});break}
     case "tdo":{const t=S.todos[id];if(t){t.doneAt=t.doneAt?null:S.cur;saveTodo(id);render()}break}
     case "tdAll":TD_ALL=!TD_ALL;render();break;
     case "tedit":{const t=S.todos[id];if(t)openTodo(t);break}
@@ -5465,8 +5503,8 @@ document.addEventListener("click",e=>{
     case "ciPaste":ciPasteBtn(b.dataset.c);break;
     case "ciView":{const o=b.dataset.o,id=b.dataset.i,cid=b.dataset.c,p=ciPath(o,id),mine=DB&&o===DB.uid,c=S.chal.find(x=>x.id===cid);
       const it=mine?(c&&c.im||[]).find(x=>x.id===id):((chFriendSide(c||{id:cid})||{}).im||[]).find(x=>x.id===id);
-      openSheet('<h2>'+(mine?"صورتك":"صورة <bdi>"+esc(chName(o))+"</bdi>")+'</h2>'+(it&&it.at?'<p class="lbl" style="margin:0">'+esc(fLong(it.at.slice(0,10)))+' · <span class="num">'+esc(new Date(it.at).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false}))+'</span></p>':"")+
-        '<div class="ciview"><img alt="" data-ci="'+p+'"'+(CI[p]?' src="'+CI[p]+'"':"")+'><span class="lbl" data-cil="'+p+'">'+(CI[p]?"":"جارٍ التحميل…")+'</span></div>'+
+      openSheet('<h2>'+(mine?"صورتك":"صورة <bdi>"+esc(chName(o))+"</bdi>")+'</h2>'+(it&&it.at?'<p class="lbl" style="margin:0">'+esc(fLong(keyOf(new Date(it.at))))+' · <span class="num">'+esc(new Date(it.at).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false}))+'</span></p>':"")+
+        '<div class="ciview"><img alt="" data-ci="'+esc(p)+'"'+(CI[p]?' src="'+CI[p]+'"':"")+'><span class="lbl" data-cil="'+esc(p)+'">'+(CI[p]?"":"جارٍ التحميل…")+'</span></div>'+
         '<div class="row" style="gap:8px">'+(mine?'<button class="btn danger" data-act="ciDel" data-i="'+esc(id)+'" data-c="'+esc(cid)+'">حذف الصورة</button>':"")+'<button class="btn" data-act="closeSheet">إغلاق</button></div>',null);
       if(!CI[p]){delete CI[p];ciLoad(p);const iv=setInterval(()=>{if(CI[p]!==false){clearInterval(iv);const l=document.querySelector('[data-cil="'+p+'"]');if(l)l.textContent=CI[p]?"":"تعذّر تحميل الصورة."}},300);setTimeout(()=>clearInterval(iv),30000)}
       break}
@@ -5532,6 +5570,8 @@ document.addEventListener("click",e=>{
     case "cookGo":{const id2=b.dataset.id;
       // from the editor: keep what was typed (as Save would) before cooking
       if(RD&&RD.id===id2&&$("#rc-form")){rcSync();if(String(RD.n||"").trim()&&RD.it.length){const r=Object.assign({},RD);r.n=String(r.n).trim();delete r.isNew;NUT().recipes[r.id]=r;saveConfig();RD=null;RD_BACK=null;FS=null}}
+      // the same for a food, only when something in the form was changed
+      const cf=$("#cf-form");if(cf&&b.dataset.k==="f"&&sheetSubmit&&[...cf.elements].some(x=>x.type==="checkbox"||x.type==="radio"?x.checked!==x.defaultChecked:x.tagName!=="BUTTON"&&x.value!==x.defaultValue)){sheetSubmit(new FormData(cf),cf);if($("#cf-form")){const er=$("#cf-err");if(er)er.scrollIntoView({block:"center"});break}}
       cookOpen(id2,b.dataset.k);break}
     case "stFromNt":{const nt=$("#"+b.dataset.nt),st=$("#"+b.dataset.st);if(!nt||!st)break;const x=ntSplit(nt.value);
       if(!x.st.length){b.textContent="ما لقيت خطوات بالملاحظات";break}
@@ -5672,7 +5712,8 @@ document.addEventListener("input",e=>{
 });
 let rz=null;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.tab!=="today"&&(S.mode==="db"||S.mode==="local"))render()},200)});
 // roll the date over at midnight if the page stays open
-let lastToday=todayK();setInterval(()=>{const t=todayK();if(t!==lastToday){if(S.cur===lastToday)S.cur=t;if(S.nu&&S.nu.cur===lastToday)S.nu.cur=t;if(S.bc&&S.bc.sel===lastToday)S.bc.sel=t;if(S.wt&&S.wt.sel===lastToday)S.wt.sel=t;if(S.mem&&S.mem.sel===lastToday)S.mem.sel=t;lastToday=t;render()}},60000);
+let lastToday=todayK();setInterval(()=>{const t=todayK();if(t!==lastToday){const ae=document.activeElement,on=!!(ae&&ae.closest&&ae.closest("#view")&&/^(TEXTAREA|INPUT)$/.test(ae.tagName)),idle=Date.now()-lastKeep;if(idle<120000||(on&&idle<1800000))return;
+  if(S.cur===lastToday)S.cur=t;if(S.nu&&S.nu.cur===lastToday)S.nu.cur=t;if(S.bc&&S.bc.sel===lastToday)S.bc.sel=t;if(S.wt&&S.wt.sel===lastToday)S.wt.sel=t;if(S.mem&&S.mem.sel===lastToday)S.mem.sel=t;lastToday=t;render(on)}},60000);
 
 render();setSync();init();
 })();
