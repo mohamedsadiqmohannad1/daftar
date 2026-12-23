@@ -1384,14 +1384,16 @@ const qText=h=>h.q.m==="none"?"بلا حد"+(h.q.u?" · "+h.q.u:""):(h.q.m==="ma
 /* ---------- goal math ---------- */
 // minutes counted on each day since the start, added up; today closes the line, so days without work slow the pace
 function tqPts(g){const d=tmD(g),t=todayK(),o=[{d:g.startDate,v:0}];let v=0;Object.keys(d).filter(k=>k>=g.startDate&&k<=t).sort().forEach(k=>{const x=chStep(g,k);if(x>0){v+=x;o.push({d:k,v:v})}});if(o[o.length-1].d<t)o.push({d:t,v:v});return o}
+const gHasT=g=>g.target!=null&&g.target!==""&&Number.isFinite(+g.target);
 function gStats(g0){
   const g=isTq(g0)?Object.assign({},g0,{start:0}):g0;
   const pts=isTq(g)?tqPts(g):[{d:g.startDate,v:+g.start}].concat((g.entries||[]).map(e=>({d:e.d,v:+e.v}))).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
-  const last=pts[pts.length-1],cur=last.v,span=g.target-g.start,dir=Math.sign(span)||1;
-  const prog=span===0?1:(cur-g.start)/span;
-  const reached=dir>0?cur>=g.target:cur<=g.target;
-  const t=todayK(),daysLeft=diffD(t,g.deadline);
-  const need=(g.target-cur)/Math.max(daysLeft,1)*7;
+  const hasT=gHasT(g),hasD=!!g.deadline;
+  const last=pts[pts.length-1],cur=last.v,span=hasT?g.target-g.start:0,dir=Math.sign(span)||1;
+  const prog=!hasT?null:span===0?1:(cur-g.start)/span;
+  const reached=hasT&&(dir>0?cur>=g.target:cur<=g.target);
+  const t=todayK(),daysLeft=hasD?diffD(t,g.deadline):null;
+  const need=hasT&&hasD?(g.target-cur)/Math.max(daysLeft,1)*7:null;
   const win=pts.filter(p=>diffD(p.d,last.d)<=28);
   let slope=null;
   if(win.length>=2&&diffD(win[0].d,last.d)>=3){
@@ -1399,13 +1401,15 @@ function gStats(g0){
     let nu=0,de=0;xs.forEach((x,i)=>{nu+=(x-mx)*(ys[i]-my);de+=(x-mx)*(x-mx)});
     if(de>0)slope=nu/de;
   }
-  const proj=slope==null?null:cur+slope*Math.max(diffD(last.d,g.deadline),0);
+  const proj=slope==null||!hasD?null:cur+slope*Math.max(diffD(last.d,g.deadline),0);
+  // no deadline: the day the target would be reached at the present pace
+  const etaN=hasT&&!hasD&&!reached&&slope!=null&&slope*dir>0?Math.ceil((g.target-cur)/slope):null,eta=etaN!=null&&etaN<=3650?addD(last.d,etaN):null;
   let status;
-  if(reached)status="done";else if(daysLeft<0)status="over";else if(slope==null)status="nodata";
+  if(reached)status="done";else if(hasD&&daysLeft<0)status="over";else if(!hasT||!hasD)status="open";else if(slope==null)status="nodata";
   else status=(dir>0?proj>=g.target:proj<=g.target)?"ok":"behind";
-  return {pts:pts,last:last,cur:cur,prog:prog,daysLeft:daysLeft,need:need,slope:slope,proj:proj,status:status,dir:dir};
+  return {pts:pts,last:last,cur:cur,prog:prog,daysLeft:daysLeft,need:need,slope:slope,proj:proj,status:status,dir:dir,hasT:hasT,hasD:hasD,eta:eta};
 }
-const STATUS_TXT={done:"تحقق",ok:"على المسار",behind:"متأخر عن المسار",nodata:"سجّل قراءتين على الأقل",over:"انتهى الموعد"};
+const STATUS_TXT={done:"تحقق",ok:"على المسار",behind:"متأخر عن المسار",nodata:"سجّل قراءتين على الأقل",over:"انتهى الموعد",open:"مستمر"};
 
 /* ---------- charts ---------- */
 let CH=[];
@@ -1739,17 +1743,18 @@ function vHabits(){
   return s;
 }
 function goalChart(g,st){
+  if(!st.hasT&&st.pts.every(p=>p.v===st.cur))return ''; // nothing to draw yet
   return chart(W=>{
-    const x0=g.startDate,xMax=Math.max(diffD(x0,g.deadline),diffD(x0,st.last.d),1);
+    const x0=g.startDate,xMax=Math.max(diffD(x0,g.deadline||todayK()),diffD(x0,st.last.d),1);
     const pts=st.pts.map(p=>[diffD(x0,p.d),p.v]);
-    const ser=[{pts:pts,cls:"a"}],vals=pts.map(p=>p[1]).concat([+g.target,isTq(g)?0:+g.start]);
-    if(st.slope!=null&&st.status!=="done"&&st.daysLeft>=0){const lx=diffD(x0,st.last.d),dx=diffD(x0,g.deadline);ser.push({pts:[[lx,st.cur],[dx,st.proj]],cls:"p",dots:false});vals.push(st.proj)}
+    const ser=[{pts:pts,cls:"a"}],vals=pts.map(p=>p[1]).concat(st.hasT?[+g.target]:[],[isTq(g)?0:+g.start]);
+    if(st.proj!=null&&st.status!=="done"&&st.daysLeft>=0){const lx=diffD(x0,st.last.d),dx=diffD(x0,g.deadline);ser.push({pts:[[lx,st.cur],[dx,st.proj]],cls:"p",dots:false});vals.push(st.proj)}
     let mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);if(mn===mx){mn-=1;mx+=1}const pv=(mx-mn)*.08;mn-=pv;mx+=pv;
     const yt=[mn+pv,(mn+mx)/2,mx-pv].map(v=>[v,num(v,0)]);
     const mid=Math.round(xMax/2);
-    return lineChart({w:W,h:170,xMin:0,xMax:xMax,yMin:mn,yMax:mx,series:ser,hlines:[{y:+g.target,cls:"t"}],yTicks:yt,
+    return lineChart({w:W,h:170,xMin:0,xMax:xMax,yMin:mn,yMax:mx,series:ser,hlines:st.hasT?[{y:+g.target,cls:"t"}]:[],yTicks:yt,
       xTicks:[[0,fNum(x0)],[mid,fNum(addD(x0,mid))],[xMax,fNum(addD(x0,xMax))]],label:"تطور "+g.title});
-  })+'<div class="legend"><span><i style="background:var(--accent)"></i>القراءات</span><span><i style="background:var(--good)"></i>الهدف</span>'+(st.slope!=null&&st.status!=="done"&&st.daysLeft>=0?'<span><i style="background:var(--accent);opacity:.6"></i>الاتجاه الحالي حتى الموعد</span>':"")+'</div>';
+  })+'<div class="legend"><span><i style="background:var(--accent)"></i>القراءات</span>'+(st.hasT?'<span><i style="background:var(--good)"></i>الهدف</span>':"")+(st.proj!=null&&st.status!=="done"&&st.daysLeft>=0?'<span><i style="background:var(--accent);opacity:.6"></i>الاتجاه الحالي حتى الموعد</span>':"")+'</div>';
 }
 S.gl={g:""};
 const ggName=id=>{const g=S.ggroups.find(x=>x.id===id);return g?g.name:""};
@@ -1838,13 +1843,13 @@ function vGoals0(){
   if(!gs.length)return s+'<section class="panel empty"><h2>هدف قابل للقياس</h2><p class="muted small" style="margin:0">حدّد قيمة البداية والقيمة المستهدفة والموعد، مثل الوزن أو عدد الصفحات أو ساعات الدراسة. كل قراءة تسجّلها تُحدّث نسبة الإنجاز والمعدل المطلوب أسبوعياً، وتقارنه بمعدلك الفعلي في آخر 28 يوماً.</p><div class="row"><button class="btn pri" data-act="newGoal">إضافة أول هدف</button></div></section>';
   s+='<div class="cols">';
   gs.forEach(g=>{const st=gStats(g),tq=isTq(g),u=tq?" دقيقة":g.unit?" "+esc(g.unit):"",dg=tq?0:2,gp=ciThumbs(g,1),gb=ciBtns(g);const pr=Math.max(0,Math.min(1,st.prog));
-    s+='<article class="panel hcard"><div class="hhead"><div><h3>'+esc(g.title)+'</h3><div class="lbl">'+(!fg&&ggName(g.g)?esc(ggName(g.g))+' · ':'')+(g.created?'أُضيف '+esc(fShort(keyOf(new Date(g.created))))+' · ':'')+'الموعد '+esc(fFull(g.deadline))+'</div></div><span class="pill '+st.status+'">'+STATUS_TXT[st.status]+'</span></div>'+
-    '<div class="row" style="justify-content:space-between"><span><span class="num" style="font-size:24px">'+L(num(st.cur,dg))+'</span> <span class="muted small">من '+L(num(+g.target,dg))+u+'</span></span><span class="num muted">'+L(Math.round(st.prog*100)+"%")+'</span></div>'+
-    '<div class="bar"><i style="width:'+(pr*100).toFixed(1)+'%"></i></div>'+
-    '<div class="kv"><div><b>'+(st.daysLeft>=0?st.daysLeft:0)+'</b><span>يوم متبقٍ</span></div>'+
-      '<div><b>'+(st.status==="done"?"–":L(signed(st.need,dg))+u)+'</b><span>المطلوب أسبوعياً</span></div>'+
+    s+='<article class="panel hcard"><div class="hhead"><div><h3>'+esc(g.title)+'</h3><div class="lbl">'+(!fg&&ggName(g.g)?esc(ggName(g.g))+' · ':'')+(g.created?'أُضيف '+esc(fShort(keyOf(new Date(g.created))))+' · ':'')+(st.hasD?'الموعد '+esc(fFull(g.deadline)):'بلا موعد')+'</div></div><span class="pill '+st.status+'">'+STATUS_TXT[st.status]+'</span></div>'+
+    '<div class="row" style="justify-content:space-between"><span><span class="num" style="font-size:24px">'+L(num(st.cur,dg))+'</span> <span class="muted small">'+(st.hasT?'من '+L(num(+g.target,dg))+u:u.trim())+'</span></span>'+(st.hasT?'<span class="num muted">'+L(Math.round(st.prog*100)+"%")+'</span>':"")+'</div>'+
+    (st.hasT?'<div class="bar"><i style="width:'+(pr*100).toFixed(1)+'%"></i></div>':"")+
+    '<div class="kv">'+(st.hasD?'<div><b>'+(st.daysLeft>=0?st.daysLeft:0)+'</b><span>يوم متبقٍ</span></div>':"")+
+      (st.need!=null?'<div><b>'+(st.status==="done"?"–":L(signed(st.need,dg))+u)+'</b><span>المطلوب أسبوعياً</span></div>':"")+
       '<div><b>'+(st.slope==null?"–":L(signed(st.slope*7,dg))+u)+'</b><span>معدلك الفعلي أسبوعياً</span></div>'+
-      '<div><b>'+(st.proj==null||st.status==="done"?"–":L(num(st.proj,dg))+u)+'</b><span>المتوقع عند الموعد</span></div></div>'+
+      (st.hasD?'<div><b>'+(st.proj==null||st.status==="done"?"–":L(num(st.proj,dg))+u)+'</b><span>المتوقع عند الموعد</span></div>':st.hasT?'<div><b>'+(st.eta?esc(fShort(st.eta)):"–")+'</b><span>الوصول المتوقع</span></div>':"")+'</div>'+
     goalChart(g,st)+gp+(gb?'<div class="row">'+gb+'</div>':"")+gTimerHTML(g)+(tq?'<span class="lbl" data-gq="'+g.id+'">'+esc(chTqLine(g))+'</span>':"")+
     '<div class="row">'+(tq?'<button class="btn pri sm" data-act="gtLog" data-g="g:'+g.id+'">إضافة أو حذف دقائق</button>':'<button class="btn pri sm" data-act="logGoal" data-id="'+g.id+'">تسجيل قراءة</button>')+'<button class="btn sm" data-act="editGoal" data-id="'+g.id+'">تعديل</button></div></article>'});
   return s+'</div>';
@@ -4389,7 +4394,10 @@ setInterval(()=>{let ch=false;S.chal.forEach(c=>{if(isTq(c)&&c.tm&&c.tm.run&&!ch
   const el=document.querySelector('[data-gq="'+c.id+'"]');if(el)el.textContent=chTqLine(c)}});
   if(ch){saveConfig();SH_LAST="";queueShare();render()}},1000);
 document.addEventListener("change",e=>{const ci=e.target.dataset&&e.target.dataset.cimg;if(ci&&e.target.files&&e.target.files.length){const fl=[...e.target.files];e.target.value="";ciAdd(ci,fl)}});
-document.addEventListener("change",e=>{if(e.target.name!=="gfm")return;const m=e.target.value==="tq",h=(q,v)=>{const x=$(q);if(x)x.hidden=v};h("#gf-ubox",m);h("#gf-sbox",m);h("#gf-qbox",!m);const st=$("#gf-start"),tl=$("#gf-tl");if(st)st.required=!m;if(tl)tl.textContent=m?"الدقائق المطلوبة":"القيمة المستهدفة"});
+const VBAD=new Set(),vClr=()=>{VBAD.forEach(x=>x.setCustomValidity(""));VBAD.clear()};
+document.addEventListener("invalid",e=>{const x=e.target,v=x.validity;if(!v||v.customError)return;const m=v.valueMissing?"هذا الحقل مطلوب.":v.rangeUnderflow?"أقل قيمة مسموحة "+x.min+".":v.rangeOverflow?"أكبر قيمة مسموحة "+x.max+".":v.stepMismatch?(+(x.step||1)===1?"اكتب رقماً صحيحاً بلا كسور.":"اكتب رقماً من مضاعفات "+x.step+"."):v.badInput?"اكتب رقماً صحيحاً.":v.tooShort?"أقل طول "+x.minLength+" أحرف.":v.typeMismatch?"الصيغة غير صحيحة.":"";if(m){x.setCustomValidity(m);VBAD.add(x)}},true);
+["input","click","keydown"].forEach(t=>document.addEventListener(t,vClr,true));
+document.addEventListener("change",e=>{if(e.target.name!=="gfm")return;const m=e.target.value==="tq",h=(q,v)=>{const x=$(q);if(x)x.hidden=v};h("#gf-ubox",m);h("#gf-sbox",m);h("#gf-qbox",!m);const tl=$("#gf-tl");if(tl)tl.textContent=m?"الدقائق المطلوبة (اختياري)":"القيمة المستهدفة (اختياري)"});
 document.addEventListener("change",e=>{if(e.target.name!=="chm")return;const m=e.target.value==="tq",a=$("#ch-ubox"),b=$("#ch-qbox");if(a)a.hidden=m;if(b)b.hidden=!m;const tl=$("#ch-tl");if(tl)tl.textContent=m?"الدقائق المطلوبة (اختياري)":"الكمية المطلوبة (اختياري)"});
 const amt=v=>{const r=Math.round((+v||0)*100)/100;return Number.isInteger(r)?String(r):String(r)};
 const unitTxt=c=>isTq(c)?" دقيقة":c.u?" "+c.u:"";
@@ -5121,10 +5129,10 @@ function goalForm(g){
   '<div class="two"><div class="fld" id="gf-ubox"'+(g&&isTq(g)?" hidden":"")+'><label for="gf-unit">الوحدة</label><input id="gf-unit" name="unit" maxlength="16" value="'+esc(g?g.unit:"")+'" placeholder="kg"></div>'+
   '<div class="fld"><label for="gf-g">المجموعة</label><select id="gf-g" name="gg" class="sel"><option value="">بدون مجموعة</option>'+S.ggroups.map(x=>'<option value="'+x.id+'"'+((g?g.g:(S.gl.g!=="_none"?S.gl.g:""))===x.id?" selected":"")+'>'+esc(x.name)+'</option>').join("")+'</select></div></div>'+
   (g&&g.created?'<p class="lbl" style="margin:0">أُضيف هذا الهدف '+esc(fFull(keyOf(new Date(g.created))))+'</p>':"")+
-  '<div class="two"><div class="fld" id="gf-sbox"'+(g&&isTq(g)?" hidden":"")+'><label for="gf-start">قيمة البداية</label><input class="ltr" id="gf-start" name="start" type="number" step="any"'+(g&&isTq(g)?"":" required")+' value="'+(g?g.start:"")+'"></div>'+
-  '<div class="fld"><label for="gf-target" id="gf-tl">'+(g&&isTq(g)?"الدقائق المطلوبة":"القيمة المستهدفة")+'</label><input class="ltr" id="gf-target" name="target" type="number" step="any" required value="'+(g?g.target:"")+'"></div></div>'+
+  '<div class="two"><div class="fld" id="gf-sbox"'+(g&&isTq(g)?" hidden":"")+'><label for="gf-start">قيمة البداية (اختياري)</label><input class="ltr" id="gf-start" name="start" type="number" step="any" placeholder="0" value="'+(g?g.start:"")+'"></div>'+
+  '<div class="fld"><label for="gf-target" id="gf-tl">'+(g&&isTq(g)?"الدقائق المطلوبة (اختياري)":"القيمة المستهدفة (اختياري)")+'</label><input class="ltr" id="gf-target" name="target" type="number" step="any" placeholder="بلا حد" value="'+(g&&gHasT(g)?g.target:"")+'"></div></div>'+
   '<div class="two"><div class="fld"><label for="gf-sd">تاريخ البداية</label><input class="ltr" id="gf-sd" name="startDate" type="date" required max="'+t+'" value="'+(g?g.startDate:t)+'"></div>'+
-  '<div class="fld"><label for="gf-dl">الموعد</label><input class="ltr" id="gf-dl" name="deadline" type="date" required value="'+(g?g.deadline:addD(t,90))+'"></div></div>'+
+  '<div class="fld"><label for="gf-dl">الموعد (اختياري)</label><input class="ltr" id="gf-dl" name="deadline" type="date" value="'+esc(g&&g.deadline||"")+'"></div></div>'+
   '<p class="err" id="gf-err" hidden></p>'+
   '<div class="row"><button class="btn pri" type="submit">حفظ</button><button class="btn" type="button" data-act="closeSheet">إلغاء</button></div>'+
   (g?'<div class="row" style="border-top:1px solid var(--line);padding-top:14px"><button class="btn sm danger" type="button" data-act="delGoal" data-id="'+g.id+'">حذف الهدف</button></div>':"")+'</form>';
@@ -5134,15 +5142,16 @@ function openGoal(g){
     const o={title:String(fd.get("title")||"").trim(),unit:String(fd.get("unit")||"").trim(),start:parseFloat(fd.get("start")),target:parseFloat(fd.get("target")),startDate:String(fd.get("startDate")),deadline:String(fd.get("deadline"))};
     const err=$("#gf-err");const bad=m=>{err.textContent=m;err.hidden=false};
     if(!o.title)return bad("اكتب اسماً للهدف.");
-    let tq=0;if(fd.get("gfm")==="tq"){tq=parseInt(fd.get("q"),10);if(!(tq>=1&&tq<=600))return bad("الدفعة من 1 إلى 600 دقيقة.");if(!(o.target>0))return bad("اكتب الدقائق المطلوبة، رقماً أكبر من صفر.");
+    let tq=0;if(fd.get("gfm")==="tq"){tq=parseInt(fd.get("q"),10);if(!(tq>=1&&tq<=600))return bad("الدفعة من 1 إلى 600 دقيقة.");if(Number.isFinite(o.target)&&!(o.target>0))return bad("الدقائق المطلوبة رقم أكبر من صفر، أو اتركها فارغة.");
       if(!Number.isFinite(o.start)||o.start===o.target)o.start=0;if(!o.unit||!g)o.unit="دقيقة"}
-    if(!Number.isFinite(o.start)||!Number.isFinite(o.target))return bad("أدخل قيمة البداية والقيمة المستهدفة أرقاماً.");
-    if(o.start===o.target)return bad("القيمة المستهدفة يجب أن تختلف عن قيمة البداية.");
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(o.startDate)||!/^\d{4}-\d{2}-\d{2}$/.test(o.deadline))return bad("أدخل التاريخين.");
-    if(o.deadline<=o.startDate)return bad("الموعد يجب أن يكون بعد تاريخ البداية.");
+    if(!Number.isFinite(o.start))o.start=0;const noT=!Number.isFinite(o.target),noD=!o.deadline;
+    if(!noT&&o.start===o.target)return bad("القيمة المستهدفة يجب أن تختلف عن قيمة البداية.");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(o.startDate))return bad("أدخل تاريخ البداية.");
+    if(!noD&&(!/^\d{4}-\d{2}-\d{2}$/.test(o.deadline)||o.deadline<=o.startDate))return bad("الموعد يجب أن يكون بعد تاريخ البداية.");
+    if(noT)delete o.target;if(noD)delete o.deadline;
     const cg=g&&S.goals[g.id];if(g&&!cg){closeSheet();render();return}
     const gg=String(fd.get("gg")||"");
-    if(cg){Object.assign(cg,o);if(tq)cg.tq=tq;else delete cg.tq;if(gg)cg.g=gg;else delete cg.g;saveGoal(cg.id)}else{const id=uid();S.goals[id]=Object.assign({id:id,entries:[],created:new Date().toISOString()},o);if(tq)S.goals[id].tq=tq;if(gg)S.goals[id].g=gg;saveGoal(id)}
+    if(cg){Object.assign(cg,o);if(noT)delete cg.target;if(noD)delete cg.deadline;if(tq)cg.tq=tq;else delete cg.tq;if(gg)cg.g=gg;else delete cg.g;saveGoal(cg.id)}else{const id=uid();S.goals[id]=Object.assign({id:id,entries:[],created:new Date().toISOString()},o);if(tq)S.goals[id].tq=tq;if(gg)S.goals[id].g=gg;saveGoal(id)}
     closeSheet();render();
   });
 }
