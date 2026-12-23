@@ -568,7 +568,7 @@ body.cooking{overflow:hidden}.ck-top{display:flex;align-items:center;gap:10px;ju
 .ck-body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:680px;width:100%;margin:0 auto}.ck-k{color:var(--muted);font-weight:700}
 .ck-t{font-size:clamp(22px,5.5vw,34px);line-height:1.5;font-weight:700;white-space:pre-wrap}.ck-nx{opacity:.8}
 .ck-nav{display:grid;grid-template-columns:1fr 2fr;gap:10px;max-width:680px;width:100%;margin:0 auto}.ck-nav .btn{min-height:56px;font-size:18px;justify-content:center}
-.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;max-width:min(92vw,420px);padding:10px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25);text-align:center}.toast[hidden]{display:none}
+.toast{pointer-events:none;position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;max-width:min(92vw,420px);padding:10px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25);text-align:center}.toast[hidden]{display:none}
 .ciview{display:flex;flex-direction:column;align-items:center;gap:6px;margin:8px 0}.ciview img{max-width:100%;max-height:70vh;border-radius:12px}.ciview img:not([src]){display:none}
 .mstrk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .mstk-i{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:start;cursor:pointer}
@@ -1382,8 +1382,11 @@ function schedText(h){
 const qText=h=>h.q.m==="none"?"بلا حد"+(h.q.u?" · "+h.q.u:""):(h.q.m==="max"?"حد أقصى ":"الهدف ")+num(+h.q.t,2)+(h.q.u?" "+h.q.u:"");
 
 /* ---------- goal math ---------- */
-function gStats(g){
-  const pts=[{d:g.startDate,v:+g.start}].concat((g.entries||[]).map(e=>({d:e.d,v:+e.v}))).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+// minutes counted on each day since the start, added up; today closes the line, so days without work slow the pace
+function tqPts(g){const d=tmD(g),t=todayK(),o=[{d:g.startDate,v:0}];let v=0;Object.keys(d).filter(k=>k>=g.startDate&&k<=t).sort().forEach(k=>{const x=chStep(g,k);if(x>0){v+=x;o.push({d:k,v:v})}});if(o[o.length-1].d<t)o.push({d:t,v:v});return o}
+function gStats(g0){
+  const g=isTq(g0)?Object.assign({},g0,{start:0}):g0;
+  const pts=isTq(g)?tqPts(g):[{d:g.startDate,v:+g.start}].concat((g.entries||[]).map(e=>({d:e.d,v:+e.v}))).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
   const last=pts[pts.length-1],cur=last.v,span=g.target-g.start,dir=Math.sign(span)||1;
   const prog=span===0?1:(cur-g.start)/span;
   const reached=dir>0?cur>=g.target:cur<=g.target;
@@ -1739,7 +1742,7 @@ function goalChart(g,st){
   return chart(W=>{
     const x0=g.startDate,xMax=Math.max(diffD(x0,g.deadline),diffD(x0,st.last.d),1);
     const pts=st.pts.map(p=>[diffD(x0,p.d),p.v]);
-    const ser=[{pts:pts,cls:"a"}],vals=pts.map(p=>p[1]).concat([+g.target,+g.start]);
+    const ser=[{pts:pts,cls:"a"}],vals=pts.map(p=>p[1]).concat([+g.target,isTq(g)?0:+g.start]);
     if(st.slope!=null&&st.status!=="done"&&st.daysLeft>=0){const lx=diffD(x0,st.last.d),dx=diffD(x0,g.deadline);ser.push({pts:[[lx,st.cur],[dx,st.proj]],cls:"p",dots:false});vals.push(st.proj)}
     let mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);if(mn===mx){mn-=1;mx+=1}const pv=(mx-mn)*.08;mn-=pv;mx+=pv;
     const yt=[mn+pv,(mn+mx)/2,mx-pv].map(v=>[v,num(v,0)]);
@@ -1763,7 +1766,7 @@ function gtCap(){ // stops forgotten timers; waits for the database copy so a st
   Object.keys(S.goals).forEach(id=>{const g=S.goals[id];if(g&&g.tm&&g.tm.run&&Date.now()-new Date(g.tm.run)>GT_MAX){gtStop(g);saveGoal(id);names.push(g.title||"هدف")}});
   (S.chal||[]).forEach(c=>{if(c.tm&&c.tm.run&&Date.now()-new Date(c.tm.run)>GT_MAX){gtStop(c);chSync(c);chCh=true;names.push(c.n||"تحدٍّ")}});
   if(chCh){saveConfig();SH_LAST="";queueShare()}
-  if(names.length)showBanner("أوقفنا مؤقت «"+names.join("»، «")+"» تلقائياً بعد 4 ساعات متواصلة، وحُسبت 4 ساعات فقط. إن كان الوقت أقل فاحذف ذلك اليوم من «تعديل الوقت» في الهدف، أو من «إضافة دقائق» في تحدي الدقائق، ثم أضف الوقت الصحيح.");
+  if(names.length)showBanner("أوقفنا مؤقت «"+names.join("»، «")+"» تلقائياً بعد 4 ساعات متواصلة، وحُسبت 4 ساعات فقط. إن كان الوقت أقل فاحذف الدقائق الزائدة من «إضافة أو حذف دقائق» في البطاقة.");
 }
 function gtToday(g){return +tmD(g)[todayK()]||0}
 function gtWeek(g){const t=todayK(),ws=weekStartK(t),d=tmD(g);let v=0;Object.keys(d).forEach(k=>{if(k>=ws&&k<=t)v+=+d[k]||0});return v}
@@ -1771,12 +1774,22 @@ function gtWeek(g){const t=todayK(),ws=weekStartK(t),d=tmD(g);let v=0;Object.key
 const gtObj=key=>{const k=key.slice(0,1),id=key.slice(2);return k==="c"?S.chal.find(x=>x.id===id):S.goals[id]};
 function gTimerHTML(g,kind){kind=kind||"g";const on=!!(g.tm&&g.tm.run),key=kind+":"+g.id;
   return '<div class="gtm'+(on?" on":"")+'"><span class="gtl">وقت العمل اليوم</span><b class="num" data-gt="'+key+'">'+fmtDur(gtToday(g))+'</b><span class="lbl" data-gw="'+key+'">هذا الأسبوع '+fmtDur(gtWeek(g))+'</span><button class="btn sm'+(on?" danger":" pri")+'" data-act="gtTog" data-id="'+g.id+'" data-k="'+kind+'">'+(on?"إيقاف":"ابدأ العمل")+'</button>'+
-    (kind==="c"&&isTq(g)?"":'<button class="chip-link" type="button" data-act="gtLog" data-g="'+key+'" style="grid-column:1;justify-self:start">تعديل الوقت</button>')+'</div>'}
-// days of a goal's (or a non-timer challenge's) work time, each can be removed; a running session is stopped first
-function gtLogHTML(key){const g=gtObj(key);if(!g)return "";const d=(g.tm&&g.tm.d)||{},ks=Object.keys(d).filter(k=>+d[k]>0).sort().reverse();
-  return '<h2>تعديل الوقت: <bdi>'+esc(key[0]==="c"?g.n:g.title||"")+'</bdi></h2><div class="f">'+(g.tm&&g.tm.run?'<p class="small" style="margin:0">المؤقت يعمل الآن. أوقفه أولاً ليظهر وقت هذه الجلسة هنا.</p>':"")+
-  (ks.length?'<div class="entries" style="max-height:none">'+ks.map(k=>'<div><span>'+esc(fShort(k))+' <b class="num">'+L(fmtDur(+d[k]))+'</b></span><button class="chip-link" type="button" data-act="gtDel" data-g="'+key+'" data-k="'+k+'">حذف</button></div>').join("")+'</div>':'<p class="muted small" style="margin:0">لا وقت مسجّل بعد.</p>')+
-  '<div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div></div>'}
+    (isTq(g)?"":'<button class="chip-link" type="button" data-act="gtLog" data-g="'+key+'" style="grid-column:1;justify-self:start">إضافة أو حذف دقائق</button>')+'</div>'}
+// work time of each day; minutes are added or taken off here, also while the timer runs (its time so far is stored first, then it goes on)
+function gtLogHTML(key,msg,day){const g=gtObj(key);if(!g)return "";const c=key[0]==="c",d=tmD(g),from=c?g.from:null,t=todayK(),ks=Object.keys(d).filter(k=>Math.round(+d[k])>0&&(!from||!isTq(g)||k>=from)).sort().reverse(),sd=day||t,run=g.tm&&g.tm.run;
+  return '<h2>إضافة أو حذف دقائق: <bdi>'+esc(c?g.n:g.title||"")+'</bdi></h2><form class="f" id="gt-form" autocomplete="off">'+
+  (run?'<p class="small" style="margin:0">المؤقت يعمل منذ <b class="num">'+L(new Date(run).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false}))+'</b>. إذا نسيته مفتوحاً فاحذف الدقائق الزائدة، ويبقى يعمل حتى توقفه.</p>':"")+
+  '<div class="two">'+'<div class="fld"><label for="gt-v">الدقائق</label><input id="gt-v" name="v" class="ltr" type="number" inputmode="numeric" step="1" min="1" max="1440"></div>'+
+  '<div class="fld"><label for="gt-d">اليوم</label><input id="gt-d" name="d" class="ltr datein" type="date"'+(from?' min="'+from+'"':"")+' max="'+t+'" value="'+sd+'"></div></div>'+
+  '<div class="row" style="gap:6px">'+[5,15,30,60].map(n=>'<button class="btn sm" type="button" data-act="gtQ" data-n="'+n+'">'+L("+"+n)+'</button>').join("")+'</div>'+
+  '<p class="err" id="gt-err" hidden></p>'+(msg?'<p class="small" id="gt-msg" role="status" style="margin:0"><b>'+esc(msg)+'</b></p>':"")+
+  '<div class="row"><button class="btn danger" type="button" data-act="gtMin" data-g="'+key+'" data-n="-1">حذف الدقائق</button><button class="btn pri" type="button" data-act="gtMin" data-g="'+key+'" data-n="1">إضافة الدقائق</button></div>'+
+  (ks.length?'<div class="fld"><span class="lbl2">وقت كل يوم</span><div class="entries" style="max-height:none">'+ks.map(k=>'<div><button class="chip-link" type="button" data-act="gtPick" data-k="'+k+'">'+esc(fShort(k))+' <b class="num">'+L(fmtDur(+d[k]))+'</b>'+(isTq(g)?' <span class="lbl">'+(!c&&k<g.startDate?'قبل بداية الهدف، لا يُحسب':'يُحسب منها '+amt(chStep(g,k))+' دقيقة')+'</span>':"")+'</button><button class="chip-link" type="button" data-act="gtDel" data-g="'+key+'" data-k="'+k+'">حذف اليوم</button></div>').join("")+'</div><span class="lbl">اضغط على يوم لاختياره.</span></div>':'<p class="muted small" style="margin:0">لا وقت مسجّل بعد.</p>')+
+  '<div class="row"><button class="btn" type="button" data-act="closeSheet">إغلاق</button></div></form>'}
+const gtNoEnter=()=>{const e=$("#gt-err");if(e){e.textContent="اضغط «حذف الدقائق» أو «إضافة الدقائق».";e.hidden=false}};
+// changes one day's seconds; fn gets the day's seconds and returns the new ones
+function gtEdit(key,k,fn){const g=gtObj(key);if(!g)return;const run=!!(g.tm&&g.tm.run),over=run&&Date.now()-new Date(g.tm.run)>GT_MAX;if(run)gtStop(g);g.tm=g.tm||{};const d=g.tm.d=g.tm.d||{},v=Math.round(fn(+d[k]||0));if(v>0)d[k]=v;else delete d[k];
+  if(key[0]==="c")chSync(g);if(run&&!over&&!(key[0]==="c"&&chalState(g).done))g.tm.run=new Date().toISOString();if(key[0]==="c"){SH_LAST="";queueShare()}gtSave(key,g)}
 function gtSave(key,g){if(key[0]==="c"){if(chSync(g)){SH_LAST="";queueShare()}saveConfig()}else saveGoal(g.id)}
 setInterval(()=>{gtCap();gtTitle();pipDraw();document.querySelectorAll("[data-gt]").forEach(el=>{const g=gtObj(el.dataset.gt);if(g)el.textContent=fmtDur(gtToday(g))});document.querySelectorAll("[data-gw]").forEach(el=>{const g=gtObj(el.dataset.gw);if(g)el.textContent="هذا الأسبوع "+fmtDur(gtWeek(g))})},1000);
 function gtToggle(kind,id){const ch=kind==="c",g=ch?S.chal.find(x=>x.id===id):S.goals[id];if(!g)return;g.tm=g.tm||{};if(g.tm.run)gtStop(g);else g.tm.run=new Date().toISOString();if(ch){if(chSync(g)){SH_LAST="";queueShare()}saveConfig()}else saveGoal(id);render()}
@@ -1824,16 +1837,16 @@ function vGoals0(){
   if(all.length&&!gs.length)return s+'<p class="muted small">لا أهداف في هذه المجموعة.</p>';
   if(!gs.length)return s+'<section class="panel empty"><h2>هدف قابل للقياس</h2><p class="muted small" style="margin:0">حدّد قيمة البداية والقيمة المستهدفة والموعد، مثل الوزن أو عدد الصفحات أو ساعات الدراسة. كل قراءة تسجّلها تُحدّث نسبة الإنجاز والمعدل المطلوب أسبوعياً، وتقارنه بمعدلك الفعلي في آخر 28 يوماً.</p><div class="row"><button class="btn pri" data-act="newGoal">إضافة أول هدف</button></div></section>';
   s+='<div class="cols">';
-  gs.forEach(g=>{const st=gStats(g),u=g.unit?" "+esc(g.unit):"",pr=Math.max(0,Math.min(1,st.prog));
+  gs.forEach(g=>{const st=gStats(g),tq=isTq(g),u=tq?" دقيقة":g.unit?" "+esc(g.unit):"",dg=tq?0:2,gp=ciThumbs(g,1),gb=ciBtns(g);const pr=Math.max(0,Math.min(1,st.prog));
     s+='<article class="panel hcard"><div class="hhead"><div><h3>'+esc(g.title)+'</h3><div class="lbl">'+(!fg&&ggName(g.g)?esc(ggName(g.g))+' · ':'')+(g.created?'أُضيف '+esc(fShort(keyOf(new Date(g.created))))+' · ':'')+'الموعد '+esc(fFull(g.deadline))+'</div></div><span class="pill '+st.status+'">'+STATUS_TXT[st.status]+'</span></div>'+
-    '<div class="row" style="justify-content:space-between"><span><span class="num" style="font-size:24px">'+L(num(st.cur,2))+'</span> <span class="muted small">من '+L(num(+g.target,2)+u)+'</span></span><span class="num muted">'+L(Math.round(st.prog*100)+"%")+'</span></div>'+
+    '<div class="row" style="justify-content:space-between"><span><span class="num" style="font-size:24px">'+L(num(st.cur,dg))+'</span> <span class="muted small">من '+L(num(+g.target,dg))+u+'</span></span><span class="num muted">'+L(Math.round(st.prog*100)+"%")+'</span></div>'+
     '<div class="bar"><i style="width:'+(pr*100).toFixed(1)+'%"></i></div>'+
     '<div class="kv"><div><b>'+(st.daysLeft>=0?st.daysLeft:0)+'</b><span>يوم متبقٍ</span></div>'+
-      '<div><b>'+(st.status==="done"?"–":L(signed(st.need,2)+u))+'</b><span>المطلوب أسبوعياً</span></div>'+
-      '<div><b>'+(st.slope==null?"–":L(signed(st.slope*7,2)+u))+'</b><span>معدلك الفعلي أسبوعياً</span></div>'+
-      '<div><b>'+(st.proj==null||st.status==="done"?"–":L(num(st.proj,2)+u))+'</b><span>المتوقع عند الموعد</span></div></div>'+
-    goalChart(g,st)+gTimerHTML(g)+
-    '<div class="row"><button class="btn pri sm" data-act="logGoal" data-id="'+g.id+'">تسجيل قراءة</button><button class="btn sm" data-act="editGoal" data-id="'+g.id+'">تعديل</button></div></article>'});
+      '<div><b>'+(st.status==="done"?"–":L(signed(st.need,dg))+u)+'</b><span>المطلوب أسبوعياً</span></div>'+
+      '<div><b>'+(st.slope==null?"–":L(signed(st.slope*7,dg))+u)+'</b><span>معدلك الفعلي أسبوعياً</span></div>'+
+      '<div><b>'+(st.proj==null||st.status==="done"?"–":L(num(st.proj,dg))+u)+'</b><span>المتوقع عند الموعد</span></div></div>'+
+    goalChart(g,st)+gp+(gb?'<div class="row">'+gb+'</div>':"")+gTimerHTML(g)+(tq?'<span class="lbl" data-gq="'+g.id+'">'+esc(chTqLine(g))+'</span>':"")+
+    '<div class="row">'+(tq?'<button class="btn pri sm" data-act="gtLog" data-g="g:'+g.id+'">إضافة أو حذف دقائق</button>':'<button class="btn pri sm" data-act="logGoal" data-id="'+g.id+'">تسجيل قراءة</button>')+'<button class="btn sm" data-act="editGoal" data-id="'+g.id+'">تعديل</button></div></article>'});
   return s+'</div>';
 }
 function rolling(pts,win){return pts.map(p=>{const w=pts.filter(q=>q[0]<=p[0]&&q[0]>p[0]-win);return [p[0],avg(w.map(q=>q[1]))]})}
@@ -4031,8 +4044,8 @@ function dayExc(k){const fz=S.dfix&&S.dfix[weekStartK(k)];if(fz)return fz[k]===0
 function dayPct(k){const f=fairDay(k);return f?f.p:null}
 function shareData(){
   fixWeeks();
-  const fk=firstLogKey(),t=todayK(),o={pct:{},pn:{},pm:{},pt:{},px:{}};if(!fk)return o;
-  let k=fk>addD(t,-400)?fk:addD(t,-400);for(;k<=t;k=addD(k,1)){const f=fairDay(k);if(f){o.pct[k]=f.p;o.pn[k]=f.n;o.pm[k]=f.m;if(f.t)o.pt[k]=f.t}else if(dayExc(k))o.px[k]=1}
+  const fk=firstLogKey(),t=todayK(),o={pct:{},pn:{},pm:{},pt:{},px:{}};
+  let k=!fk?addD(t,1):fk>addD(t,-400)?fk:addD(t,-400);for(;k<=t;k=addD(k,1)){const f=fairDay(k);if(f){o.pct[k]=f.p;o.pn[k]=f.n;o.pm[k]=f.m;if(f.t)o.pt[k]=f.t}else if(dayExc(k))o.px[k]=1}
   if(S.chal&&S.chal.length)o.ch=chalShare();
   {const dw={};S.cmp.forEach(c=>{const m=S.mdw&&S.mdw[c.uid];if(m&&Object.keys(m).length)dw[c.uid]=m});if(Object.keys(dw).length)o.dw=dw}
   return o;
@@ -4366,11 +4379,17 @@ const chStep=(c,k)=>Math.floor(chMin(c,k)/c.tq+1e-9)*c.tq;
 function chSync(c){if(!isTq(c))return false;const ks=new Set(Object.keys(tmD(c)));if(c.tm&&c.tm.run)ks.add(todayK());const nl={};
   ks.forEach(k=>{if(k<c.from)return;const v=chStep(c,k);if(v>0)nl[k]=v});const ch=JSON.stringify(nl)!==JSON.stringify(c.log||{});c.log=nl;return ch}
 function chTqLine(c){const m=chMin(c,todayK()),got=chStep(c,todayK());
-  return 'مسجّل اليوم '+amt(got)+' دقيقة · الدفعة التالية بعد '+Math.max(1,Math.round(got+c.tq-m))+' د'}
+  return 'مسجّل اليوم '+amt(got)+' دقيقة'+(+c.tq===1?'':' · الدفعة التالية بعد '+Math.max(1,Math.round(got+c.tq-m))+' د')}
+const GQ={}; // goal -> minutes counted today at the last tick: the page is drawn again only when a new step is complete
+setInterval(()=>{let ch=false;Object.values(S.goals).forEach(g=>{if(!isTq(g)||!(g.tm&&g.tm.run)){delete GQ[g.id];return}const v=todayK()+chStep(g,todayK());if(GQ[g.id]!==undefined&&GQ[g.id]!==v)ch=true;GQ[g.id]=v;
+  const el=document.querySelector('[data-gq="'+g.id+'"]');if(el)el.textContent=chTqLine(g)});if(ch&&S.tab==="goals")render()},1000);
+// a challenge that is over does not keep a hidden timer running
+setInterval(()=>{if(S.mode!=="db"||!srvNow())return;let ch=false;S.chal.forEach(c=>{if(c.tm&&c.tm.run&&chalState(c).done){gtStop(c);chSync(c);ch=true}});if(ch){saveConfig();SH_LAST="";queueShare();render()}},5000);
 setInterval(()=>{let ch=false;S.chal.forEach(c=>{if(isTq(c)&&c.tm&&c.tm.run&&!chalState(c).done){if(chSync(c))ch=true;
   const el=document.querySelector('[data-gq="'+c.id+'"]');if(el)el.textContent=chTqLine(c)}});
   if(ch){saveConfig();SH_LAST="";queueShare();render()}},1000);
 document.addEventListener("change",e=>{const ci=e.target.dataset&&e.target.dataset.cimg;if(ci&&e.target.files&&e.target.files.length){const fl=[...e.target.files];e.target.value="";ciAdd(ci,fl)}});
+document.addEventListener("change",e=>{if(e.target.name!=="gfm")return;const m=e.target.value==="tq",h=(q,v)=>{const x=$(q);if(x)x.hidden=v};h("#gf-ubox",m);h("#gf-sbox",m);h("#gf-qbox",!m);const st=$("#gf-start"),tl=$("#gf-tl");if(st)st.required=!m;if(tl)tl.textContent=m?"الدقائق المطلوبة":"القيمة المستهدفة"});
 document.addEventListener("change",e=>{if(e.target.name!=="chm")return;const m=e.target.value==="tq",a=$("#ch-ubox"),b=$("#ch-qbox");if(a)a.hidden=m;if(b)b.hidden=!m;const tl=$("#ch-tl");if(tl)tl.textContent=m?"الدقائق المطلوبة (اختياري)":"الكمية المطلوبة (اختياري)"});
 const amt=v=>{const r=Math.round((+v||0)*100)/100;return Number.isInteger(r)?String(r):String(r)};
 const unitTxt=c=>isTq(c)?" دقيقة":c.u?" "+c.u:"";
@@ -4397,14 +4416,18 @@ function ciEnc(bmp,side,q0){const s=Math.min(1,side/Math.max(bmp.width,bmp.heigh
   for(let i=0;i<8;i++){const cv=document.createElement("canvas");cv.width=w;cv.height=h;const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(bmp,0,0,w,h);
     const u=cv.toDataURL("image/jpeg",q),b=u.slice(u.indexOf(",")+1);if(b.length<=CI_B64)return {d:b,w:w,h:h};if(q>0.55)q-=0.1;else{w=Math.round(w*.8);h=Math.round(h*.8)}}
   return null}
-async function ciAdd(cid,files){const c=S.chal.find(x=>x.id===cid);if(!c||!DB||!DB.rawSet)return;c.im=c.im||[];const other=chOther(c),room=CI_MAX-c.im.length;
+// photos belong to a challenge (both sides see them) or to a goal (only me)
+const ciOwn=cid=>S.chal.find(x=>x.id===cid)||S.goals[cid]||null;
+function ciSave(cid){if(S.goals[cid])saveGoal(cid);else{saveConfig();SH_LAST="";queueShare()}}
+const ciBtns=c=>DB&&DB.rawSet&&(c.im||[]).length<CI_MAX?'<label class="btn sm filebtn">إضافة صور<input type="file" accept="image/*" multiple data-cimg="'+c.id+'"></label><button class="btn sm" data-act="ciPaste" data-c="'+c.id+'">لصق صورة</button>':"";
+async function ciAdd(cid,files){const c=ciOwn(cid);if(!c||!DB||!DB.rawSet)return;c.im=c.im||[];const gl=!!S.goals[cid],other=gl?null:chOther(c),room=CI_MAX-c.im.length;
   const fl=[...files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name)).slice(0,Math.max(0,room));
-  if(!fl.length){toast(room>0?"اختر صورة.":"وصلت الحد: "+CI_MAX+" صورة لكل واحد في التحدي.");return}
+  if(!fl.length){toast(room>0?"اختر صورة.":"وصلت الحد: "+CI_MAX+" صورة"+(gl?" للهدف.":" لكل واحد في التحدي."));return}
   let ok=0,bad=0,wt=0,slow=!navigator.onLine;toast("جارٍ رفع "+(fl.length===1?"الصورة":fl.length+" صور")+"…");
-  const put=()=>{saveConfig();SH_LAST="";queueShare();render()};
+  const put=()=>{ciSave(cid);render()};
   for(const f of fl){try{const bmp=await createImageBitmap(f),full=ciEnc(bmp,CI_FULL,0.82),th=ciEnc(bmp,CI_THUMB,0.7);if(bmp.close)bmp.close();if(!full||!th){bad++;continue}
-      const id=uid(),at=new Date().toISOString(),r=[DB.uid].concat(other&&other!==DB.uid?[other]:[]),base={o:DB.uid,r:r,c:cid,m:"image/jpeg",at:at},c2=S.chal.find(x=>x.id===cid);if(!c2){bad++;continue}
-      const drop=()=>{[true,false].forEach(t=>{const p=ciPath(DB.uid,id,t);delete CI[p];if(DB.rawDel)DB.rawDel(p).catch(()=>{})});const c3=S.chal.find(x=>x.id===cid);if(c3&&(c3.im||[]).some(x=>x.id===id)){c3.im=c3.im.filter(x=>x.id!==id);put()}};
+      const id=uid(),at=new Date().toISOString(),r=[DB.uid].concat(other&&other!==DB.uid?[other]:[]),base={o:DB.uid,r:r,c:cid,m:"image/jpeg",at:at},c2=ciOwn(cid);if(!c2){bad++;continue}
+      const drop=()=>{[true,false].forEach(t=>{const p=ciPath(DB.uid,id,t);delete CI[p];if(DB.rawDel)DB.rawDel(p).catch(()=>{})});const c3=ciOwn(cid);if(c3&&(c3.im||[]).some(x=>x.id===id)){c3.im=c3.im.filter(x=>x.id!==id);put()}};
       CI[ciPath(DB.uid,id,true)]="data:image/jpeg;base64,"+th.d;CI[ciPath(DB.uid,id)]="data:image/jpeg;base64,"+full.d;
       // the database keeps both pieces on the device and sends them when it can; the promise settles only on the server's answer
       const up=Promise.all([DB.rawSet(ciPath(DB.uid,id,true),Object.assign({d:th.d,w:th.w,h:th.h,t:1},base)),DB.rawSet(ciPath(DB.uid,id),Object.assign({d:full.d,w:full.w,h:full.h},base))]).then(()=>1,()=>-1);
@@ -4432,9 +4455,9 @@ function ciLoad(p){if(p in CI&&!(CI[p]===null&&Date.now()-(CI_F[p]||0)>20000))re
   DB.rawGet(p).then(x=>{const u=ciURL(x);if(!u)return no();CI[p]=u;ciPaint(p)}).catch(no)}
 window.addEventListener("online",()=>{Object.keys(CI_F).forEach(p=>{if(CI[p]===null)delete CI[p];delete CI_F[p]});if(S.tab==="goals")render()});
 function ciPaint(p){document.querySelectorAll('[data-ci="'+p+'"]').forEach(el=>{const u=CI[p];if(el.tagName==="IMG"){const box=el.closest(".cith");if(u)el.src=u;if(box)box.classList.toggle("miss",!u)}})}
-function ciThumbs(c){const fs=chFriendSide(c),nm=chName(chOther(c)),mine=(c.im||[]).map(i=>({o:DB&&DB.uid,id:i.id,at:i.at,me:1})),
+function ciThumbs(c,gl){const fs=gl?null:chFriendSide(c),nm=gl?"":chName(chOther(c)),mine=(c.im||[]).map(i=>({o:DB&&DB.uid,id:i.id,at:i.at,me:1})),
   his=(fs&&Array.isArray(fs.im)?fs.im:[]).filter(i=>i&&CI_ID.test(i.id)&&typeof i.at==="string").slice(0,CI_MAX).map(i=>({o:chOther(c),id:i.id,at:i.at,me:0})),all=mine.concat(his).sort((a,b)=>a.at<b.at?1:-1);
-  const th=x=>{const p=ciPath(x.o,x.id,true),u=CI[p];if(u===undefined||u===null)setTimeout(()=>ciLoad(p),0);return '<button class="cith'+(u===null?" miss":"")+'" data-act="ciView" data-o="'+esc(x.o)+'" data-i="'+esc(x.id)+'" data-c="'+c.id+'" aria-label="صورة"><img alt="" data-ci="'+esc(p)+'"'+(u?' src="'+u+'"':"")+'><span class="ciwho '+(x.me?"a":"w")+'">'+(x.me?"أنت":esc(nm))+'</span></button>'};
+  const th=x=>{const p=ciPath(x.o,x.id,true),u=CI[p];if(u===undefined||u===null)setTimeout(()=>ciLoad(p),0);return '<button class="cith'+(u===null?" miss":"")+'" data-act="ciView" data-o="'+esc(x.o)+'" data-i="'+esc(x.id)+'" data-c="'+c.id+'" aria-label="صورة"><img alt="" data-ci="'+esc(p)+'"'+(u?' src="'+u+'"':"")+'>'+(gl?"":'<span class="ciwho '+(x.me?"a":"w")+'">'+(x.me?"أنت":esc(nm))+'</span>')+'</button>'};
   return all.length?'<div class="cigrid">'+all.map(th).join("")+'</div>':""}
 function chalCard(c){
   const st=chalState(c),nm=chName(chOther(c)),mine=DB&&c.by===DB.uid,t=+c.t||0,scale=t>0?t:Math.max(st.a,st.b,1e-9),pc=v=>Math.min(100,Math.round(v/scale*100));
@@ -4450,8 +4473,8 @@ function chalCard(c){
     (st.fs?'<div class="chr"><span><i class="cmpdot w"></i><bdi>'+esc(nm)+'</bdi></span>'+bar(st.b,"w")+'<b class="num">'+vt(st.b)+'</b>'+(st.rb&&(!st.endK||st.rb<=st.endK)?'<span class="chok">✓</span>':'<span></span>')+'</div>':"")+'</div>';
   const ks=Object.keys(c.log||{}).filter(k=>+c.log[k]).sort().reverse();
   const log=ks.length?'<div class="chlog">'+ks.slice(0,6).map(k=>'<span><span class="lbl">'+esc(fShort(k))+'</span> <b class="num">'+L("+"+amt(c.log[k]))+'</b></span>').join("")+(ks.length>6?'<span class="lbl">و'+(ks.length-6)+' أيام أخرى</span>':"")+'</div>':"";
-  const btns='<div class="row">'+(st.done?'<button class="chip-link" data-act="chDel" data-id="'+c.id+'">حذف من القائمة</button>':'<button class="btn pri sm" data-act="chLog" data-id="'+c.id+'">'+(isTq(c)?"إضافة دقائق":"تسجيل تقدّم")+'</button><button class="btn sm" data-act="chEdit" data-id="'+c.id+'">تعديل</button><button class="chip-link" data-act="chEnd" data-id="'+c.id+'">إنهاء التحدي</button>')+'</div>';
-  const pics=ciThumbs(c),addP=(c.im||[]).length<CI_MAX?'<label class="btn sm filebtn">إضافة صور<input type="file" accept="image/*" multiple data-cimg="'+c.id+'"></label><button class="btn sm" data-act="ciPaste" data-c="'+c.id+'">لصق صورة</button>':"";
+  const btns='<div class="row">'+(st.done?(isTq(c)&&st.how==="reach"&&st.ra?'<button class="chip-link" data-act="gtLog" data-g="c:'+c.id+'">إضافة أو حذف دقائق</button>':"")+'<button class="chip-link" data-act="chDel" data-id="'+c.id+'">حذف من القائمة</button>':''+(isTq(c)?'<button class="btn pri sm" data-act="gtLog" data-g="c:'+c.id+'">إضافة أو حذف دقائق</button>':'<button class="btn pri sm" data-act="chLog" data-id="'+c.id+'">تسجيل تقدّم</button>')+'<button class="btn sm" data-act="chEdit" data-id="'+c.id+'">تعديل</button><button class="chip-link" data-act="chEnd" data-id="'+c.id+'">إنهاء التحدي</button>')+'</div>';
+  const pics=ciThumbs(c),addP=ciBtns(c);
   return '<article class="panel hcard chc'+(st.done?" done":"")+'">'+head+status+rows+log+pics+(addP?'<div class="row">'+addP+'</div>':"")+(st.done?"":gTimerHTML(c,"c")+(isTq(c)?'<span class="lbl" data-gq="'+c.id+'">'+esc(chTqLine(c))+'</span>':""))+btns+'</article>';
 }
 function openChalNew(){
@@ -4462,7 +4485,7 @@ function openChalNew(){
     '<div class="two"><div class="fld"><label for="ch-t" id="ch-tl">الكمية المطلوبة (اختياري)</label><input id="ch-t" name="t" class="ltr" type="number" inputmode="decimal" min="0" step="any" placeholder="بلا حد"></div>'+
     '<div class="fld" id="ch-ubox"><label for="ch-u">الوحدة (اختياري)</label><input id="ch-u" name="u" maxlength="16" placeholder="صفحة"></div>'+
     '<div class="fld" id="ch-qbox" hidden><label for="ch-q">يُسجَّل كل (دقيقة)</label><input id="ch-q" name="q" class="ltr" type="number" inputmode="numeric" min="1" max="600" step="1" value="10"></div></div>'+
-    '<span class="lbl">دقائق من المؤقت: شغّل مؤقت التحدي وأنت تعمل، وكل ما يكتمل من دفعات الدقائق يُسجَّل تقدّماً تلقائياً. إن نسيت المؤقت أضف الدقائق بنفسك من «إضافة دقائق».</span>'+
+    '<span class="lbl">دقائق من المؤقت: شغّل مؤقت التحدي وأنت تعمل، وكل ما يكتمل من دفعات الدقائق يُسجَّل تقدّماً تلقائياً. إن نسيت تشغيله أضف الدقائق، وإن نسيته مفتوحاً احذف الزائد، من «إضافة أو حذف دقائق».</span>'+
     '<div class="two"><div class="fld"><label for="ch-s">يبدأ</label><input id="ch-s" name="s" class="ltr datein" type="date" value="'+todayK()+'"></div>'+
     '<div class="fld"><label for="ch-e">موعد النهاية (اختياري)</label><input id="ch-e" name="e" class="ltr datein" type="date" min="'+todayK()+'"></div></div>'+
     (S.ggroups.length?'<div class="fld"><label for="ch-g">المجموعة</label><select id="ch-g" name="gg" class="sel"><option value="">بدون مجموعة</option>'+S.ggroups.map(x=>'<option value="'+x.id+'"'+(S.gl.g&&S.gl.g!=="_none"&&S.gl.g===x.id?" selected":"")+'>'+esc(x.name)+'</option>').join("")+'</select></div>':"")+
@@ -5093,11 +5116,13 @@ function goalForm(g){
   const t=todayK();
   return '<h2>'+(g?"تعديل الهدف":"هدف جديد")+'</h2><form class="f" id="goal-form">'+
   '<div class="fld"><label for="gf-title">الهدف</label><input id="gf-title" name="title" maxlength="80" required value="'+esc(g?g.title:"")+'" placeholder="مثال: الوزن"></div>'+
-  '<div class="two"><div class="fld"><label for="gf-unit">الوحدة</label><input id="gf-unit" name="unit" maxlength="16" value="'+esc(g?g.unit:"")+'" placeholder="kg"></div>'+
+  '<div class="fld"><span class="lbl2">طريقة التسجيل</span><div class="seg2" role="radiogroup"><label><input type="radio" name="gfm" value="u" id="gf-m-u"'+(g&&isTq(g)?"":" checked")+'><span>قراءات أكتبها</span></label><label><input type="radio" name="gfm" value="tq" id="gf-m-tq"'+(g&&isTq(g)?" checked":"")+'><span>دقائق من المؤقت</span></label></div></div>'+
+  '<div class="fld" id="gf-qbox"'+(g&&isTq(g)?"":" hidden")+'><label for="gf-q">يُسجَّل كل (دقيقة)</label><input id="gf-q" name="q" class="ltr" type="number" inputmode="numeric" min="1" max="600" step="1" value="'+(g&&isTq(g)?+g.tq:10)+'"><span class="lbl">شغّل مؤقت الهدف وأنت تعمل، وكل دفعة تكتمل تُحسب تقدّماً. يُحسب الوقت من تاريخ البداية، ومنه ما سجّله المؤقت سابقاً.</span></div>'+
+  '<div class="two"><div class="fld" id="gf-ubox"'+(g&&isTq(g)?" hidden":"")+'><label for="gf-unit">الوحدة</label><input id="gf-unit" name="unit" maxlength="16" value="'+esc(g?g.unit:"")+'" placeholder="kg"></div>'+
   '<div class="fld"><label for="gf-g">المجموعة</label><select id="gf-g" name="gg" class="sel"><option value="">بدون مجموعة</option>'+S.ggroups.map(x=>'<option value="'+x.id+'"'+((g?g.g:(S.gl.g!=="_none"?S.gl.g:""))===x.id?" selected":"")+'>'+esc(x.name)+'</option>').join("")+'</select></div></div>'+
   (g&&g.created?'<p class="lbl" style="margin:0">أُضيف هذا الهدف '+esc(fFull(keyOf(new Date(g.created))))+'</p>':"")+
-  '<div class="two"><div class="fld"><label for="gf-start">قيمة البداية</label><input class="ltr" id="gf-start" name="start" type="number" step="any" required value="'+(g?g.start:"")+'"></div>'+
-  '<div class="fld"><label for="gf-target">القيمة المستهدفة</label><input class="ltr" id="gf-target" name="target" type="number" step="any" required value="'+(g?g.target:"")+'"></div></div>'+
+  '<div class="two"><div class="fld" id="gf-sbox"'+(g&&isTq(g)?" hidden":"")+'><label for="gf-start">قيمة البداية</label><input class="ltr" id="gf-start" name="start" type="number" step="any"'+(g&&isTq(g)?"":" required")+' value="'+(g?g.start:"")+'"></div>'+
+  '<div class="fld"><label for="gf-target" id="gf-tl">'+(g&&isTq(g)?"الدقائق المطلوبة":"القيمة المستهدفة")+'</label><input class="ltr" id="gf-target" name="target" type="number" step="any" required value="'+(g?g.target:"")+'"></div></div>'+
   '<div class="two"><div class="fld"><label for="gf-sd">تاريخ البداية</label><input class="ltr" id="gf-sd" name="startDate" type="date" required max="'+t+'" value="'+(g?g.startDate:t)+'"></div>'+
   '<div class="fld"><label for="gf-dl">الموعد</label><input class="ltr" id="gf-dl" name="deadline" type="date" required value="'+(g?g.deadline:addD(t,90))+'"></div></div>'+
   '<p class="err" id="gf-err" hidden></p>'+
@@ -5109,13 +5134,15 @@ function openGoal(g){
     const o={title:String(fd.get("title")||"").trim(),unit:String(fd.get("unit")||"").trim(),start:parseFloat(fd.get("start")),target:parseFloat(fd.get("target")),startDate:String(fd.get("startDate")),deadline:String(fd.get("deadline"))};
     const err=$("#gf-err");const bad=m=>{err.textContent=m;err.hidden=false};
     if(!o.title)return bad("اكتب اسماً للهدف.");
+    let tq=0;if(fd.get("gfm")==="tq"){tq=parseInt(fd.get("q"),10);if(!(tq>=1&&tq<=600))return bad("الدفعة من 1 إلى 600 دقيقة.");if(!(o.target>0))return bad("اكتب الدقائق المطلوبة، رقماً أكبر من صفر.");
+      if(!Number.isFinite(o.start)||o.start===o.target)o.start=0;if(!o.unit||!g)o.unit="دقيقة"}
     if(!Number.isFinite(o.start)||!Number.isFinite(o.target))return bad("أدخل قيمة البداية والقيمة المستهدفة أرقاماً.");
     if(o.start===o.target)return bad("القيمة المستهدفة يجب أن تختلف عن قيمة البداية.");
     if(!/^\d{4}-\d{2}-\d{2}$/.test(o.startDate)||!/^\d{4}-\d{2}-\d{2}$/.test(o.deadline))return bad("أدخل التاريخين.");
     if(o.deadline<=o.startDate)return bad("الموعد يجب أن يكون بعد تاريخ البداية.");
     const cg=g&&S.goals[g.id];if(g&&!cg){closeSheet();render();return}
     const gg=String(fd.get("gg")||"");
-    if(cg){Object.assign(cg,o);if(gg)cg.g=gg;else delete cg.g;saveGoal(cg.id)}else{const id=uid();S.goals[id]=Object.assign({id:id,entries:[],created:new Date().toISOString()},o);if(gg)S.goals[id].g=gg;saveGoal(id)}
+    if(cg){Object.assign(cg,o);if(tq)cg.tq=tq;else delete cg.tq;if(gg)cg.g=gg;else delete cg.g;saveGoal(cg.id)}else{const id=uid();S.goals[id]=Object.assign({id:id,entries:[],created:new Date().toISOString()},o);if(tq)S.goals[id].tq=tq;if(gg)S.goals[id].g=gg;saveGoal(id)}
     closeSheet();render();
   });
 }
@@ -5166,7 +5193,7 @@ function settingsHTML(){
     '<div class="fld"><span class="lbl2">شريط الأقسام على الهاتف</span><div class="seg2" role="radiogroup" aria-label="مكان شريط الأقسام"><label><input type="radio" name="navpos" value=""'+(navTop()?"":" checked")+'><span>أسفل الشاشة</span></label><label><input type="radio" name="navpos" value="top"'+(navTop()?" checked":"")+'><span>أعلى الشاشة</span></label></div><span class="lbl">يُحفظ على هذا الجهاز فقط. على الكمبيوتر الشريط دائماً في الأعلى.</span></div>'+
     cmpSettingsHTML()+
     '<div class="fld"><span class="lbl2">نسخة احتياطية</span>'+backupLine()+'<div class="row"><button class="btn sm" data-act="export">تصدير ملف</button><label class="btn sm filebtn">استيراد ملف<input id="imp-file" type="file" accept=".json,application/json"></label></div>'+
-      '<span class="lbl">الاستيراد يضيف من الملف ما ليس عندك فقط، ولا يغيّر ولا يحذف شيئاً موجوداً. الملف يحفظ كل بياناتك، ومنها التحديات والأسابيع المقفلة والأصدقاء، ما عدا التسجيلات الصوتية وصور التحديات ومفاتيح الإشعارات ورمز الخطوات.</span><p class="err" id="imp-err" hidden></p></div>'+
+      '<span class="lbl">الاستيراد يضيف من الملف ما ليس عندك فقط، ولا يغيّر ولا يحذف شيئاً موجوداً. الملف يحفظ كل بياناتك، ومنها التحديات والأسابيع المقفلة والأصدقاء، ما عدا التسجيلات الصوتية وصور التحديات والأهداف ومفاتيح الإشعارات ورمز الخطوات.</span><p class="err" id="imp-err" hidden></p></div>'+
     (!embedded&&S.mode==="db"?'<div class="fld"><span class="lbl2">مشروع المزامنة</span><div class="row"><button class="btn sm danger" data-act="resetCfg">تغيير إعدادات المشروع على هذا الجهاز</button></div></div>':"")+
     '<div class="row"><button class="btn" data-act="closeSheet">إغلاق</button></div></div>';
 }
@@ -5443,13 +5470,25 @@ document.addEventListener("click",e=>{
     case "newGoal":openGoal(null);break;
     case "editGoal":{const g=S.goals[id];if(g)openGoal(g);break}
     case "logGoal":{const g=S.goals[id];if(g)openLog(g);break}
-    case "delGoal":{if(confirmArm[a+id]){delete S.goals[id];saveGoal(id);closeSheet();render();delete confirmArm[a+id]}else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف الهدف"},4000)}break}
+    case "delGoal":{if(confirmArm[a+id]){((S.goals[id]||{}).im||[]).forEach(x=>[true,false].forEach(t=>{if(!DB||!DB.rawDel)return;const p=ciPath(DB.uid,x.id,t);delete CI[p];DB.rawDel(p).catch(()=>{})}));delete S.goals[id];saveGoal(id);closeSheet();render();delete confirmArm[a+id]}else{confirmArm[a+id]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id];if(b.isConnected)b.textContent="حذف الهدف"},4000)}break}
     case "entFill":{const v=$("#lf-v"),d2=$("#lf-d");if(v)v.value=b.dataset.v;if(d2)d2.value=b.dataset.d;if(v)v.focus();break}
     case "delEntry":{const g=S.goals[id];if(g){g.entries=(g.entries||[]).filter(x=>x.d!==b.dataset.d);saveGoal(id);card.innerHTML=logForm(g);render()}break}
     case "closeSheet":closeSheet();break;
-    case "gtLog":openSheet(gtLogHTML(b.dataset.g),null);break;
-    case "gtDel":{const key=b.dataset.g,g=gtObj(key),k=b.dataset.k;if(!g||!g.tm||!g.tm.d)break;if(!confirmArm[a+key+k]){confirmArm[a+key+k]=1;b.textContent="اضغط مرة أخرى";setTimeout(()=>{delete confirmArm[a+key+k];if(b.isConnected)b.textContent="حذف"},4000);break}
-      delete confirmArm[a+key+k];delete g.tm.d[k];gtSave(key,g);card.innerHTML=gtLogHTML(key);render();break}
+    case "gtLog":openSheet(gtLogHTML(b.dataset.g),gtNoEnter);break;
+    case "gtQ":{const v=$("#gt-v");if(v)v.value=Math.min(1440,(parseInt(v.value,10)||0)+(+b.dataset.n));break}
+    case "gtPick":{const v=$("#gt-d");if(v)v.value=b.dataset.k;const q=$("#gt-v");if(q)q.focus();break}
+    case "gtMin":{const key=b.dataset.g,g=gtObj(key),er=$("#gt-err"),bad=m=>{er.textContent=m;er.hidden=false};if(!g||!er){closeSheet();break}
+      const k=$("#gt-d").value,n=parseFloat($("#gt-v").value),t=todayK(),del=b.dataset.n==="-1",from=key[0]==="c"?g.from:null;
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||k>t||(from&&k<from)){bad(from?"اختر يوماً بين بداية التحدي واليوم.":"اختر اليوم أو يوماً قبله.");break}
+      if(!(n>0)){bad("اكتب عدد الدقائق.");break}
+      const have=Math.round(+tmD(g)[k]||0);
+      if(del&&have<=0){bad("لا وقت مسجّل في هذا اليوم.");break}
+      if(del&&n>Math.ceil(have/60)){bad("المسجّل في هذا اليوم "+fmtDur(have)+" فقط. لحذفه كله اضغط «حذف اليوم».");break}
+      if(!del&&have+n*60>86400){bad("مجموع اليوم يتجاوز 24 ساعة.");break}
+      gtEdit(key,k,v=>del?Math.max(0,v-n*60):v+n*60);const left=Math.round(+tmD(g)[k]||0);
+      card.innerHTML=gtLogHTML(key,(del?"حُذفت ":"أُضيفت ")+num(n,0)+" دقيقة. مجموع "+fShort(k)+" الآن "+fmtDur(left)+".",k);render();break}
+    case "gtDel":{const key=b.dataset.g,g=gtObj(key),k=b.dataset.k;if(!g||!g.tm)break;if(!confirmArm[a+key+k]){confirmArm[a+key+k]=1;b.textContent="اضغط مرة أخرى";setTimeout(()=>{delete confirmArm[a+key+k];if(b.isConnected)b.textContent="حذف اليوم"},4000);break}
+      delete confirmArm[a+key+k];gtEdit(key,k,()=>0);card.innerHTML=gtLogHTML(key,"حُذف وقت "+fShort(k)+".");render();break}
     case "holdRetry":location.reload();break;
     case "bannerX":bannerMsg="";render();break;
     case "settings":openSheet(settingsHTML(),settingsSubmit);break;
@@ -5501,16 +5540,16 @@ document.addEventListener("click",e=>{
     case "memDel":{const k=S.mem.sel;if(confirmArm[a+k]){const d=ensureDay(k);(d.au||[]).forEach(x=>auWipe(x));delete d.au;delete d.happy;delete d.note;delete d.mood;delete d.star;delete d.ns;delete d.nimp;saveDay(k);delete confirmArm[a+k];render(true)}else{confirmArm[a+k]=1;b.textContent="اضغط مرة أخرى لتأكيد الحذف";setTimeout(()=>{delete confirmArm[a+k];if(b.isConnected)b.textContent="حذف ذكرى هذا اليوم"},4000)}break}
     case "export":doExport();break;
     case "ciPaste":ciPasteBtn(b.dataset.c);break;
-    case "ciView":{const o=b.dataset.o,id=b.dataset.i,cid=b.dataset.c,p=ciPath(o,id),mine=DB&&o===DB.uid,c=S.chal.find(x=>x.id===cid);
+    case "ciView":{const o=b.dataset.o,id=b.dataset.i,cid=b.dataset.c,p=ciPath(o,id),mine=DB&&o===DB.uid,c=ciOwn(cid);
       const it=mine?(c&&c.im||[]).find(x=>x.id===id):((chFriendSide(c||{id:cid})||{}).im||[]).find(x=>x.id===id);
       openSheet('<h2>'+(mine?"صورتك":"صورة <bdi>"+esc(chName(o))+"</bdi>")+'</h2>'+(it&&it.at?'<p class="lbl" style="margin:0">'+esc(fLong(keyOf(new Date(it.at))))+' · <span class="num">'+esc(new Date(it.at).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false}))+'</span></p>':"")+
         '<div class="ciview"><img alt="" data-ci="'+esc(p)+'"'+(CI[p]?' src="'+CI[p]+'"':"")+'><span class="lbl" data-cil="'+esc(p)+'">'+(CI[p]?"":"جارٍ التحميل…")+'</span></div>'+
         '<div class="row" style="gap:8px">'+(mine?'<button class="btn danger" data-act="ciDel" data-i="'+esc(id)+'" data-c="'+esc(cid)+'">حذف الصورة</button>':"")+'<button class="btn" data-act="closeSheet">إغلاق</button></div>',null);
       if(!CI[p]){delete CI[p];ciLoad(p);const iv=setInterval(()=>{if(CI[p]!==false){clearInterval(iv);const l=document.querySelector('[data-cil="'+p+'"]');if(l)l.textContent=CI[p]?"":"تعذّر تحميل الصورة."}},300);setTimeout(()=>clearInterval(iv),30000)}
       break}
-    case "ciDel":{const id=b.dataset.i,cid=b.dataset.c,c=S.chal.find(x=>x.id===cid);if(!c||!DB)break;if(!confirmArm[a+id]){confirmArm[a+id]=1;b.textContent="اضغط مرة ثانية للحذف";setTimeout(()=>{delete confirmArm[a+id]},4000);break}
+    case "ciDel":{const id=b.dataset.i,cid=b.dataset.c,c=ciOwn(cid);if(!c||!DB)break;if(!confirmArm[a+id]){confirmArm[a+id]=1;b.textContent="اضغط مرة ثانية للحذف";setTimeout(()=>{delete confirmArm[a+id]},4000);break}
       delete confirmArm[a+id];c.im=(c.im||[]).filter(x=>x.id!==id);[true,false].forEach(t=>{const p=ciPath(DB.uid,id,t);delete CI[p];if(DB.rawDel)DB.rawDel(p).catch(()=>{})});
-      saveConfig();SH_LAST="";queueShare();closeSheet();render();break}
+      ciSave(cid);closeSheet();render();break}
     case "chNew":case "chAcc":case "chNo":case "chEnd":case "chLog":case "chLogDel":case "chDel":case "chEdit":chalAct(a,b);break;
     case "gtTog":gtToggle(b.dataset.k,id);break;
     case "pipOpen":pipOpen();break;
