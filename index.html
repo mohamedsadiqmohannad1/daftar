@@ -313,6 +313,7 @@ h3 .pts{vertical-align:middle;margin-inline-start:4px}
 .fnote p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
 .filebtn{position:relative;overflow:hidden;cursor:pointer;display:inline-flex;align-items:center}
 .filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.brkp{border-inline-start:4px solid var(--accent)}
 .dbtns{display:flex;gap:16px;margin-top:2px}
 .chip-link.on{color:var(--warm);font-weight:600}
 .qrow{display:grid;grid-template-columns:1fr;gap:8px;cursor:default;text-align:start}
@@ -1096,7 +1097,7 @@ function persistLocal(){
 function loadLocal(){
   try{const raw=localStorage.getItem("dt-data");if(raw){const o=JSON.parse(raw);if(o.voc&&typeof o.voc==="object")S.voc=o.voc;if(o.vocC&&typeof o.vocC==="object")S.vocC=o.vocC;S.habits=o.habits||[];S.groups=o.groups||[];S.days=o.days||{};S.goals=o.goals||{};S.notes=o.notes||{};S.wgoal=o.wgoal||null;S.lastBackup=o.lastBackup||null;S.ngroups=o.ngroups||[];S.ggroups=o.ggroups||[];S.todos=o.todos||{};S.gym=o.gym&&Array.isArray(o.gym.groups)?o.gym:{groups:[],rest:90};S.wos=o.wos||{};S.nutri=o.nutri||{};S.nut=o.nut||null;S.mon=o.mon&&typeof o.mon==="object"?o.mon:{};S.monx=o.monx&&typeof o.monx==="object"?o.monx:{};S.auto=o.auto&&typeof o.auto==="object"?o.auto:{};if(o.ui){S.ui=o.ui;applyTheme()}}}catch(e){}
 }
-const cfgDoc=()=>{const o={habits:S.habits,groups:S.groups,v:2};if(S.ngroups.length)o.ngroups=S.ngroups;if(S.ggroups.length)o.ggroups=S.ggroups;if(S.gym.groups.length||S.gym.rest!==90||Object.keys(S.gym).length>2)o.gym=S.gym;if(+S.wgoal>0)o.wgoal=+S.wgoal;if(S.lastBackup)o.lastBackup=S.lastBackup;if(S.nut)o.nut=S.nut;if(S.cmp&&S.cmp.length)o.cmp=S.cmp;if(S.cmpS)o.cmpS=S.cmpS;if(S.chal&&S.chal.length)o.chal=S.chal;if(S.dfix&&Object.keys(S.dfix).length)o.dfix=S.dfix;if(S.mon&&Object.keys(S.mon).length)o.mon=S.mon;if(S.auto&&Object.keys(S.auto).length)o.auto=S.auto;if(S.monx&&Object.keys(S.monx).length)o.monx=S.monx;if(S.chalNo&&S.chalNo.length)o.chalNo=S.chalNo.slice(-200);if(S.mdw&&Object.keys(S.mdw).length)o.mdw=S.mdw;if(S.vocC&&Object.keys(S.vocC).length)o.voc=S.vocC;if(S.ui&&(S.ui.pal||S.ui.thm||S.ui.tabs||S.ui.pts===false))o.ui=S.ui;return JSON.parse(JSON.stringify(o))};
+const cfgDoc=()=>{const o={habits:S.habits,groups:S.groups,v:2};if(S.brk&&S.brk.length)o.brk=S.brk;if(S.ngroups.length)o.ngroups=S.ngroups;if(S.ggroups.length)o.ggroups=S.ggroups;if(S.gym.groups.length||S.gym.rest!==90||Object.keys(S.gym).length>2)o.gym=S.gym;if(+S.wgoal>0)o.wgoal=+S.wgoal;if(S.lastBackup)o.lastBackup=S.lastBackup;if(S.nut)o.nut=S.nut;if(S.cmp&&S.cmp.length)o.cmp=S.cmp;if(S.cmpS)o.cmpS=S.cmpS;if(S.chal&&S.chal.length)o.chal=S.chal;if(S.dfix&&Object.keys(S.dfix).length)o.dfix=S.dfix;if(S.mon&&Object.keys(S.mon).length)o.mon=S.mon;if(S.auto&&Object.keys(S.auto).length)o.auto=S.auto;if(S.monx&&Object.keys(S.monx).length)o.monx=S.monx;if(S.chalNo&&S.chalNo.length)o.chalNo=S.chalNo.slice(-200);if(S.mdw&&Object.keys(S.mdw).length)o.mdw=S.mdw;if(S.vocC&&Object.keys(S.vocC).length)o.voc=S.vocC;if(S.ui&&(S.ui.pal||S.ui.thm||S.ui.tabs||S.ui.pts===false))o.ui=S.ui;return JSON.parse(JSON.stringify(o))};
 const saveConfig=()=>queueWrite("app/config",cfgDoc());
 const saveNote=id=>queueWrite("notes/"+id,S.notes[id]||null);
 const saveTodoX=0;const saveTodo=id=>queueWrite("todos/"+id,S.todos[id]||null);
@@ -1167,7 +1168,7 @@ function startDB(db){
   unsubs.push(DB.doc("app/config").onSnapshot(snap=>{
     if(!got.c&&!snap.exists&&snap.fromCache){holdSoon(2000);return}
     const j=snap.exists?stab(snap.data()):"";if(got.c&&j===cfgJ){syncMark("c",snap.fromCache);return}
-    if(!isDirty("app/config")){cfgJ=j;const d=snap.exists?snap.data():null;seenDoc("app/config",d);S.habits=d&&Array.isArray(d.habits)?JSON.parse(JSON.stringify(d.habits)):[];S.groups=d&&Array.isArray(d.groups)?JSON.parse(JSON.stringify(d.groups)):[];S.wgoal=d&&+d.wgoal>0?+d.wgoal:null;S.lastBackup=d&&d.lastBackup||null;S.ngroups=d&&Array.isArray(d.ngroups)?JSON.parse(JSON.stringify(d.ngroups)):[];S.ggroups=d&&Array.isArray(d.ggroups)?JSON.parse(JSON.stringify(d.ggroups)):[];S.gym=d&&d.gym&&Array.isArray(d.gym.groups)?JSON.parse(JSON.stringify(d.gym)):{groups:[],rest:90};if(!(+S.gym.rest>0))S.gym.rest=90;S.nut=d&&d.nut&&typeof d.nut==="object"?JSON.parse(JSON.stringify(d.nut)):null;S.cmp=d&&Array.isArray(d.cmp)?d.cmp.filter(c=>c&&c.uid).map(c=>({uid:String(c.uid),name:String(c.name||"صديق")})):[];S.dfix=d&&d.dfix&&typeof d.dfix==="object"?JSON.parse(JSON.stringify(d.dfix)):{};S.mon=d&&d.mon&&typeof d.mon==="object"&&!Array.isArray(d.mon)?JSON.parse(JSON.stringify(d.mon)):{};S.monx=d&&d.monx&&typeof d.monx==="object"&&!Array.isArray(d.monx)?JSON.parse(JSON.stringify(d.monx)):{};S.auto=d&&d.auto&&typeof d.auto==="object"?{...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.mem||"")?{mem:d.auto.mem}:{}),...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.rev||"")?{rev:d.auto.rev}:{})}:{};S.chal=d&&Array.isArray(d.chal)?d.chal.filter(c=>c&&c.id&&c.log!==undefined).map(c=>JSON.parse(JSON.stringify(c))):[];S.chalNo=d&&Array.isArray(d.chalNo)?d.chalNo.map(String):[];S.mdw=d&&d.mdw&&typeof d.mdw==="object"&&!Array.isArray(d.mdw)?JSON.parse(JSON.stringify(d.mdw)):{};S.vocC=d&&isObj(d.voc)?JSON.parse(JSON.stringify(d.voc)):{};S.cmpS=d&&d.cmpS&&typeof d.cmpS==="object"?{g:d.cmpS.g!==false,gym:!!d.cmpS.gym,st:!!d.cmpS.st}:null;setTimeout(()=>{watchFriends();watchHK()},0);if(d&&d.ui&&typeof d.ui==="object"){S.ui={pal:d.ui.pal||"",thm:d.ui.thm||"",pts:d.ui.pts!==false};if(Array.isArray(d.ui.tabs))S.ui.tabs=d.ui.tabs.map(String);applyTabs();saveUiLocal();applyTheme()}}
+    if(!isDirty("app/config")){cfgJ=j;const d=snap.exists?snap.data():null;seenDoc("app/config",d);S.habits=d&&Array.isArray(d.habits)?JSON.parse(JSON.stringify(d.habits)):[];S.groups=d&&Array.isArray(d.groups)?JSON.parse(JSON.stringify(d.groups)):[];S.wgoal=d&&+d.wgoal>0?+d.wgoal:null;S.lastBackup=d&&d.lastBackup||null;S.ngroups=d&&Array.isArray(d.ngroups)?JSON.parse(JSON.stringify(d.ngroups)):[];S.ggroups=d&&Array.isArray(d.ggroups)?JSON.parse(JSON.stringify(d.ggroups)):[];S.gym=d&&d.gym&&Array.isArray(d.gym.groups)?JSON.parse(JSON.stringify(d.gym)):{groups:[],rest:90};if(!(+S.gym.rest>0))S.gym.rest=90;S.nut=d&&d.nut&&typeof d.nut==="object"?JSON.parse(JSON.stringify(d.nut)):null;S.cmp=d&&Array.isArray(d.cmp)?d.cmp.filter(c=>c&&c.uid).map(c=>({uid:String(c.uid),name:String(c.name||"صديق")})):[];S.dfix=d&&d.dfix&&typeof d.dfix==="object"?JSON.parse(JSON.stringify(d.dfix)):{};S.mon=d&&d.mon&&typeof d.mon==="object"&&!Array.isArray(d.mon)?JSON.parse(JSON.stringify(d.mon)):{};S.monx=d&&d.monx&&typeof d.monx==="object"&&!Array.isArray(d.monx)?JSON.parse(JSON.stringify(d.monx)):{};S.auto=d&&d.auto&&typeof d.auto==="object"?{...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.mem||"")?{mem:d.auto.mem}:{}),...(/^\d{4}-\d{2}-\d{2}$/.test(d.auto.rev||"")?{rev:d.auto.rev}:{})}:{};S.chal=d&&Array.isArray(d.chal)?d.chal.filter(c=>c&&c.id&&c.log!==undefined).map(c=>JSON.parse(JSON.stringify(c))):[];S.chalNo=d&&Array.isArray(d.chalNo)?d.chalNo.map(String):[];S.brk=brkOk(d&&d.brk);S.mdw=d&&d.mdw&&typeof d.mdw==="object"&&!Array.isArray(d.mdw)?JSON.parse(JSON.stringify(d.mdw)):{};S.vocC=d&&isObj(d.voc)?JSON.parse(JSON.stringify(d.voc)):{};S.cmpS=d&&d.cmpS&&typeof d.cmpS==="object"?{g:d.cmpS.g!==false,gym:!!d.cmpS.gym,st:!!d.cmpS.st}:null;setTimeout(()=>{watchFriends();watchHK()},0);if(d&&d.ui&&typeof d.ui==="object"){S.ui={pal:d.ui.pal||"",thm:d.ui.thm||"",pts:d.ui.pts!==false};if(Array.isArray(d.ui.tabs))S.ui.tabs=d.ui.tabs.map(String);applyTabs();saveUiLocal();applyTheme()}}
     got.c=true;if(snap.fromCache)cfgC=true;ready();syncMark("c",snap.fromCache);if(cfgC)late.splice(0).forEach(f=>f());
   },onErr("c")));
   unsubs.push(DB.collection("days").orderBy("d","desc").limit(3000).onSnapshot(wait("d",snap=>{
@@ -1220,7 +1221,7 @@ function startDB(db){
     S.notes=nn;got.n=true;ready();syncMark("n",snap.fromCache);
   }),onErr("n")));
 }
-function resetState(){S.voc={};S.vocC={};if(S.vc)S.vc.q=null;WOS_OK=false;BASE.clear();LIVE={};SRV_ONCE=false;S.dfix={};S.mon={};S.monx={};S.auto={};S.chal=[];S.chalNo=[];S.mdw={};stopFriends();stopHK();S.cmp=[];SH_LAST="";S.nutri={};S.nut=null;S.gym={groups:[],rest:90};S.wos={};S.ngroups=[];S.ggroups=[];S.todos={};S.wgoal=null;S.lastBackup=null;S.habits=[];S.groups=[];S.days={};S.goals={};S.notes={};dirty.clear();pendingN=0}
+function resetState(){S.voc={};S.vocC={};if(S.vc)S.vc.q=null;WOS_OK=false;BASE.clear();LIVE={};SRV_ONCE=false;S.dfix={};S.brk=[];S.mon={};S.monx={};S.auto={};S.chal=[];S.chalNo=[];S.mdw={};stopFriends();stopHK();S.cmp=[];SH_LAST="";S.nutri={};S.nut=null;S.gym={groups:[],rest:90};S.wos={};S.ngroups=[];S.ggroups=[];S.todos={};S.wgoal=null;S.lastBackup=null;S.habits=[];S.groups=[];S.days={};S.goals={};S.notes={};dirty.clear();pendingN=0}
 
 async function init(){
   if(window.__MOCKDB){userEmail="test@example.com";startDB(window.__MOCKDB);return}
@@ -1293,7 +1294,15 @@ const isQ=(h,k)=>isQq(qOn(h,k));
 const isWk=h=>+h.wk>0;
 const isExc=(h,k)=>{const d=S.days[k];return !!(d&&d.xh&&d.xh[h.id])};
 const isFl=(h,k)=>!!h.fl&&(!k||k>=h.fl);
-const isOff=k=>!!(S.days[k]&&S.days[k].off);
+// a break covers its days without touching what is stored in them, so changing or deleting a break brings everything back
+let BRK_IGN=false;
+const brkAt=k=>S.brk&&S.brk.length?S.brk.find(x=>k>=x.a&&(!x.b||k<=x.b))||null:null;
+const isBrk=k=>!BRK_IGN&&!!brkAt(k);
+const isOff=k=>!!(S.days[k]&&S.days[k].off)||isBrk(k);
+// break days after a, up to b; an open break is known only until today
+function brkDays(a,b){if(!S.brk||!S.brk.length)return 0;const t=todayK();let n=0;S.brk.forEach(x=>{const f=x.a>a?x.a:addD(a,1),e=x.b||t,l=e<b?e:b;if(f<=l)n+=diffD(f,l)+1});return n}
+const actD=(a,b)=>diffD(a,b)-brkDays(a,b);
+const brkOk=l=>{const D=/^\d{4}-\d{2}-\d{2}$/;return (Array.isArray(l)?l:[]).filter(x=>x&&/^[A-Za-z0-9]{1,40}$/.test(x.id)&&D.test(x.a)&&(!x.b||(D.test(x.b)&&x.b>=x.a))).map(x=>({id:x.id,a:x.a,b:x.b||null})).sort((p,q)=>p.a<q.a?-1:1)};
 const rawV=(h,k)=>{const d=S.days[k];return d&&d.h?d.h[h.id]:undefined};
 const entered=(h,k)=>{const v=rawV(h,k);if(v===undefined||v===null||v===false)return false;return isQ(h,k)?Number.isFinite(+v):!!v};
 function frac(h,k){
@@ -1325,7 +1334,8 @@ function scoreOf(items,k){
   items.forEach(h=>{if(!activeOn(h,k))return;const p=hPts(h,k),e=earned(h,k);if(isSched(h,k))max+=p;else if(e>0)max+=e;got+=e});
   return {got:Math.round(got*10)/10,max:Math.round(max*10)/10};
 }
-const pzWeek=(h,ws)=>{if(!Array.isArray(h.pz))return false;const t=todayK();for(let i=0;i<7;i++){const k=addD(ws,i);if(k>t)break;if(!isPz(h,k))return false}return true};
+// a times-per-week task: a week with break days is left out unless its target was reached anyway
+const pzWeek=(h,ws)=>{if(S.brk&&S.brk.length&&weekCount(h,ws)<+h.wk)for(let i=0;i<7;i++)if(isBrk(addD(ws,i)))return true;if(!Array.isArray(h.pz))return false;const t=todayK();for(let i=0;i<7;i++){const k=addD(ws,i);if(k>t)break;if(!isPz(h,k))return false}return true};
 function weekCount(h,ws){let c=0;const t=todayK();for(let i=0;i<7;i++){const d=addD(ws,i);if(d>t)break;if(isDone(h,d))c++}return c}
 function curStreak(h){
   const t=todayK(),st=hStart(h);
@@ -1393,15 +1403,15 @@ function gStats(g0){
   const prog=!hasT?null:span===0?1:(cur-g.start)/span;
   const reached=hasT&&(dir>0?cur>=g.target:cur<=g.target);
   const t=todayK(),daysLeft=hasD?diffD(t,g.deadline):null;
-  const need=hasT&&hasD?(g.target-cur)/Math.max(daysLeft,1)*7:null;
-  const win=pts.filter(p=>diffD(p.d,last.d)<=28);
+  const need=hasT&&hasD?(g.target-cur)/Math.max(daysLeft>0?actD(t,g.deadline):0,1)*7:null;
+  const win=pts.filter(p=>actD(p.d,last.d)<=28);
   let slope=null;
   if(win.length>=2&&diffD(win[0].d,last.d)>=3){
-    const xs=win.map(p=>diffD(win[0].d,p.d)),ys=win.map(p=>p.v),mx=avg(xs),my=avg(ys);
+    const xs=win.map(p=>actD(win[0].d,p.d)),ys=win.map(p=>p.v),mx=avg(xs),my=avg(ys);
     let nu=0,de=0;xs.forEach((x,i)=>{nu+=(x-mx)*(ys[i]-my);de+=(x-mx)*(x-mx)});
     if(de>0)slope=nu/de;
   }
-  const proj=slope==null||!hasD?null:cur+slope*Math.max(diffD(last.d,g.deadline),0);
+  const proj=slope==null||!hasD?null:cur+slope*Math.max(diffD(last.d,g.deadline)>0?actD(last.d,g.deadline):0,0);
   // no deadline: the day the target would be reached at the present pace
   const etaN=hasT&&!hasD&&!reached&&slope!=null&&slope*dir>0?Math.ceil((g.target-cur)/slope):null,eta=etaN!=null&&etaN<=3650?addD(last.d,etaN):null;
   let status;
@@ -1653,19 +1663,44 @@ function weekSpark(k){
     s+='<button class="sp'+(d===k?" cur":"")+'" data-act="pick" data-k="'+d+'" aria-label="'+esc(fLong(d))+'"><span class="spb"><i style="height:'+Math.max(4,Math.round(f*100))+'%"></i></span><span class="spl">'+DAY_LETTER[dow(d)]+'</span></button>'}
   return s+'</section>';
 }
+let BRK_SHOW=false,BRK_W=false; // tasks / weigh-in opened during a break: until the page is reloaded
+const brkTxt=x=>'من '+esc(fShort(x.a))+(x.b?' إلى '+esc(fShort(x.b)):' وما زال مفتوحاً');
+const brkClash=(a,b,id)=>(S.brk||[]).find(x=>x.id!==id&&(!b||x.a<=b)&&(!x.b||x.b>=a))||null;
+function brkSave(){S.brk=brkOk(S.brk);saveConfig();SH_LAST="";queueShare();render()}
+function brkHTML(id,msg){const t=todayK(),now=brkAt(t),e=id&&S.brk.find(x=>x.id===id),list=S.brk.slice().reverse();
+  return '<h2>'+(e?"تعديل البريك":"البريك")+'</h2><form class="f" id="brk-form" autocomplete="off">'+
+  (e?"":'<p class="small" style="margin:0">تتوقف المهام وتسجيل الوزن، وتبقى الذكريات والتحديات والأهداف كالمعتاد. أيام البريك تُعامل مثل اليوم المعذور: لا تُحسب فائتة، ولا تكسر السلسلة، ولا تدخل في المتوسطات ولا في المقارنة.</p>')+
+  (msg?'<p class="small" role="status" id="brk-msg" style="margin:0"><b>'+esc(msg)+'</b></p>':"")+
+  (now&&!e?'<div class="fld"><span class="lbl2">أنت في بريك '+brkTxt(now)+'</span><div class="row"><button class="btn pri" type="button" data-act="brkEnd" data-n="0">إنهاء، وأرجع من اليوم</button><button class="btn" type="button" data-act="brkEnd" data-n="1">اليوم آخر يوم بريك</button></div></div>':"")+
+  '<input type="hidden" name="id" value="'+(e?e.id:"")+'">'+
+  '<div class="two"><div class="fld"><label for="brk-a">من</label><input id="brk-a" name="a" class="ltr datein" type="date" required value="'+(e?e.a:now?"":t)+'"></div>'+
+  '<div class="fld"><label for="brk-b">إلى (اختياري)</label><input id="brk-b" name="b" class="ltr datein" type="date" value="'+(e&&e.b||"")+'"></div></div>'+
+  '<span class="lbl">إذا تركت «إلى» فارغاً يبقى البريك مفتوحاً حتى تنهيه. يمكنك تحديد فترة سابقة أو قادمة. الفترة السابقة تخرج من مباريات أسابيعها أيضاً، فقد تتغير نتيجتها، وكل أسبوع يبقى فيه أقل من '+MIN_DAYS+' أيام مسجّلة يظهر «لا مباراة».</span>'+
+  '<p class="err" id="brk-err" hidden></p><div class="row"><button class="btn'+(now&&!e?"":" pri")+'" type="submit">'+(e?"حفظ التعديل":"حفظ البريك")+'</button>'+(e?'<button class="btn" type="button" data-act="brk">رجوع</button>':'<button class="btn" type="button" data-act="closeSheet">إغلاق</button>')+'</div></form>'+
+  (!e&&list.length?'<div class="fld" style="margin-top:14px"><span class="lbl2">الفترات المسجّلة</span><div class="entries" style="max-height:none">'+list.map(x=>'<div><span>'+brkTxt(x)+' <span class="lbl">'+(x.a>t?"قادم":daysAr(diffD(x.a,x.b||t)+1))+'</span></span><span class="row" style="gap:14px"><button class="chip-link" type="button" data-act="brkEdit" data-id="'+x.id+'">تعديل</button><button class="chip-link" type="button" data-act="brkDel" data-id="'+x.id+'">حذف</button></span></div>').join("")+'</div></div>':"")}
+function brkSubmit(fd){const er=$("#brk-err"),bad=m=>{er.textContent=m;er.hidden=false},id=String(fd.get("id")||""),a=String(fd.get("a")||""),b=String(fd.get("b")||"")||null,D=/^\d{4}-\d{2}-\d{2}$/;
+  if(!D.test(a)||(b&&!D.test(b)))return bad("أدخل التاريخ كاملاً.");if(b&&b<a)return bad("تاريخ النهاية يجب أن يكون في يوم البداية أو بعده.");
+  const c=brkClash(a,b,id);if(c)return bad("يتداخل مع بريك "+brkTxt(c)+". عدّل ذلك البريك بدلاً من إضافة جديد.");
+  const e=id&&S.brk.find(x=>x.id===id);if(id&&!e)return bad("هذا البريك حُذف من جهاز آخر.");if(e){e.a=a;e.b=b}else S.brk.push({id:uid(),a:a,b:b});
+  BRK_SHOW=false;BRK_W=false;brkSave();card.innerHTML=brkHTML("",e?"حُفظ التعديل.":"حُفظ البريك.")}
+function brkPanel(k,b,open){const t=todayK(),n=diffD(b.a,k)+1;
+  return '<section class="panel sec brkp"><div class="sec-h"><h2>'+(k===t?"أنت في بريك":"هذا اليوم ضمن بريك")+'</h2><span class="lbl">اليوم <span class="num">'+n+'</span>'+(b.b?' من <span class="num">'+(diffD(b.a,b.b)+1)+'</span>':"")+'</span></div>'+
+  '<p class="small" style="margin:0">'+brkTxt(b)+'. المهام وتسجيل الوزن متوقفان ولا يُحسب عليك شيء. الذكريات والتحديات والأهداف تعمل كالمعتاد.</p>'+
+  '<div class="row"><button class="btn sm pri" data-act="brk">'+(k===t?"إنهاء البريك أو تعديله":"تعديل البريك")+'</button><button class="btn sm" data-act="brkShow" aria-pressed="'+open+'">'+(open?"إخفاء المهام":"عرض المهام")+'</button></div></section>'}
 function vToday(){
-  const k=S.cur,t=todayK(),day=S.days[k]||{},off=!!day.off;
+  const k=S.cur,t=todayK(),day=S.days[k]||{},off=!!day.off,bk0=brkAt(k);
   const fk=firstLogKey(),dayN=fk&&fk<=k?diffD(fk,k)+1:null;
   const head=backupBanner()+'<section class="datebar"><button class="iconbtn" data-act="day" data-n="-1" aria-label="اليوم السابق">'+ICON.prev+'</button>'+
-    '<div class="d"><h1>'+esc(fLong(k))+'</h1><div class="lbl">'+(k===t?"اليوم":(diffD(k,t)===1?"أمس":"قبل "+daysAr(diffD(k,t))))+(dayN?' · اليوم <span class="num">'+dayN+'</span> في السجل':"")+'</div>'+'<div class="dbtns">'+(k!==t?'<button class="chip-link" data-act="goToday">العودة لليوم</button>':"")+'<button class="chip-link'+(off?" on":"")+'" data-act="dayOff" aria-pressed="'+off+'">'+(off?"إلغاء العذر":"يوم معذور")+'</button>'+(off?"":'<button class="chip-link'+(((S.days[k]||{}).xh&&Object.keys(S.days[k].xh).length)?" on":"")+'" data-act="hExcPick">مهمة معذورة'+(((S.days[k]||{}).xh&&Object.keys(S.days[k].xh).length)?" ("+Object.keys(S.days[k].xh).length+")":"")+'</button>')+'</div></div>'+
+    '<div class="d"><h1>'+esc(fLong(k))+'</h1><div class="lbl">'+(k===t?"اليوم":(diffD(k,t)===1?"أمس":"قبل "+daysAr(diffD(k,t))))+(dayN?' · اليوم <span class="num">'+dayN+'</span> في السجل':"")+'</div>'+'<div class="dbtns">'+(k!==t?'<button class="chip-link" data-act="goToday">العودة لليوم</button>':"")+'<button class="chip-link'+(bk0?" on":"")+'" data-act="brk" aria-pressed="'+!!bk0+'">بريك</button>'+(bk0?"":'<button class="chip-link'+(off?" on":"")+'" data-act="dayOff" aria-pressed="'+off+'">'+(off?"إلغاء العذر":"يوم معذور")+'</button>'+(off?"":'<button class="chip-link'+(((S.days[k]||{}).xh&&Object.keys(S.days[k].xh).length)?" on":"")+'" data-act="hExcPick">مهمة معذورة'+(((S.days[k]||{}).xh&&Object.keys(S.days[k].xh).length)?" ("+Object.keys(S.days[k].xh).length+")":"")+'</button>'))+'</div></div>'+
     
     '<button class="iconbtn" data-act="day" data-n="1" aria-label="اليوم التالي"'+(k>=t?" disabled":"")+'>'+ICON.next+'</button></section>';
   const live=liveHabits(),sc=dayScore(k),p=sc.max?sc.got/sc.max:NaN;
   const summary='<section class="panel summary">'+ring(p)+'<div style="min-width:0"><div class="big"><span class="num">'+num(sc.got,0)+'</span> <span class="small muted" style="font-family:var(--f-body)">نقطة من</span> <span class="num">'+num(sc.max,0)+'</span></div><div class="muted small">'+
-    (off?"يوم معذور: المهام الثابتة لا تُحسب فائتة، وما تنجزه يُضاف لنقاطك.":sc.max?(sc.got>=sc.max?"جمعت كل نقاط هذا اليوم":"مجموع نقاط المهام المنجزة لهذا اليوم"):"لا مهام لهذا اليوم بعد")+'</div></div>'+
+    (bk0?"بريك: المهام الثابتة لا تُحسب فائتة، وما تنجزه يظهر في نقاطك فقط ولا يدخل في المقارنة.":off?"يوم معذور: المهام الثابتة لا تُحسب فائتة، وما تنجزه يُضاف لنقاطك.":sc.max?(sc.got>=sc.max?"جمعت كل نقاط هذا اليوم":"مجموع نقاط المهام المنجزة لهذا اليوم"):"لا مهام لهذا اليوم بعد")+'</div></div>'+
     '</section>';
-  let main;const ms=matchStrip();
-  if(!live.length)main=summary+ms+vEmpty();
+  let main;const ms=matchStrip(),bp=bk0?brkPanel(k,bk0,BRK_SHOW):"";
+  if(bk0&&!BRK_SHOW)main=bp+ms;
+  else if(!live.length)main=summary+ms+vEmpty();
   else{
     const qOpen=x=>isQ(x)&&x.q.m==="none";
     const hidden=x=>HIDE_DONE&&((isDone(x,k)&&!qOpen(x))||(isWk(x)&&weekCount(x,weekStartK(k))>=+x.wk));
@@ -1682,9 +1717,10 @@ function vToday(){
         (closed?"":vis.length?'<div class="hlist">'+vis.map(x=>taskRow(x,k)).join("")+'</div>':'<p class="muted small" style="margin:0">'+(items.length?"كل مهام هذه المجموعة منجزة.":"لا مهام في هذه المجموعة بعد.")+'</p>')+'</div>'}).join("");
     const anyOff=live.some(x=>isPz(x,k)||(!isSched(x,k)&&!isWk(x)&&!isFl(x,k)));
     main=summary+ms+'<section class="sec"><div class="sec-h" style="flex-wrap:wrap"><h2>المهام الثابتة</h2><div class="row" style="gap:16px"><button class="chip-link" data-act="hideDone" aria-pressed="'+HIDE_DONE+'">'+(HIDE_DONE?"إظهار المنجز"+(nHidden?" ("+nHidden+")":""):"إخفاء المنجز")+'</button><button class="chip-link" data-act="newGroup">مجموعة جديدة</button><button class="chip-link" data-act="newHabit">مهمة ثابتة</button></div></div><div class="tl">'+blocks+'</div>'+
-      (anyOff&&!off?'<p class="lbl" style="margin:0">المهام الباهتة غير مجدولة لهذا اليوم أو معلّقة، ونقاطها تُضاف إن أنجزتها.</p>':"")+'<p class="lbl mob-only" style="margin:0">لتعديل مهمة أو حذفها اضغط عليها ضغطة مطوّلة. المجموعة المكتملة تنطوي، واضغط اسمها لفتحها.</p></section>';
+      (anyOff&&!off&&!bk0?'<p class="lbl" style="margin:0">المهام الباهتة غير مجدولة لهذا اليوم أو معلّقة، ونقاطها تُضاف إن أنجزتها.</p>':"")+'<p class="lbl mob-only" style="margin:0">لتعديل مهمة أو حذفها اضغط عليها ضغطة مطوّلة. المجموعة المكتملة تنطوي، واضغط اسمها لفتحها.</p></section>';
   }
-  const side=autoPanel(k)+todoPanel(k)+actHTML(k);
+  const side=autoPanel(k)+(bk0&&!BRK_SHOW?"":todoPanel(k))+actHTML(k);
+  if(bk0&&BRK_SHOW)main=bp+main;
   return head+'<div class="tg"><div class="tg-main">'+main+'</div><div class="tg-side">'+side+'</div></div>';
 }
 function heat(h){
@@ -1721,11 +1757,11 @@ function taskAnalysis(){
 function vHabits(){
   const live=liveHabits(),arch=S.habits.filter(h=>h.archived&&!h.del),t=todayK();
   let s='<section class="sec-h"><h2 style="font-family:var(--f-display);font-weight:500;font-size:22px">المهام</h2><div class="row"><button class="btn sm" data-act="newGroup">مجموعة جديدة</button><button class="btn pri sm" data-act="newHabit">مهمة ثابتة جديدة</button></div></section>';
-  const last7=[],wk=[];for(let i=0;i<7;i++)last7.push(dayScore(addD(t,-i)).got);
+  const last7=[],wk=[];for(let i=0;i<7;i++){const k=addD(t,-i);if(!isOff(k))last7.push(dayScore(k).got)}
   for(let k=weekStartK(t);k<=t;k=addD(k,1))wk.push(dayScore(k).got);
   let best=null;Object.keys(S.days).forEach(k=>{if(k>t)return;const g=dayScore(k).got;if(g>0&&(!best||g>best.v))best={k:k,v:g}});
   s+='<section class="panel sec"><div class="sec-h" style="flex-wrap:wrap"><h2>نقاط كل يوم</h2>'+rangeChips("tkRange",S.tk.range)+'</div>'+
-    '<div class="kv"><div><b>'+num(avg(last7),0)+'</b><span>متوسط آخر 7 أيام</span></div><div><b>'+num(wk.reduce((a,b)=>a+b,0),0)+'</b><span>مجموع هذا الأسبوع</span></div><div><b>'+(best?num(best.v,0):"–")+'</b><span>'+(best?"أعلى يوم · "+esc(fShort(best.k)):"أعلى يوم")+'</span></div></div>'+
+    '<div class="kv"><div><b>'+(last7.length?num(avg(last7),0):"–")+'</b><span>متوسط آخر 7 أيام</span></div><div><b>'+num(wk.reduce((a,b)=>a+b,0),0)+'</b><span>مجموع هذا الأسبوع</span></div><div><b>'+(best?num(best.v,0):"–")+'</b><span>'+(best?"أعلى يوم · "+esc(fShort(best.k)):"أعلى يوم")+'</span></div></div>'+
     '<div id="tk-chart" class="chart"></div><div class="legend"><span><i style="background:var(--accent)"></i>النقاط المجموعة</span><span><i style="background:var(--muted);opacity:.6"></i>أقصى نقاط ممكنة</span></div>'+
     '<div class="row"><button class="btn sm" data-act="cmpTog" aria-pressed="'+CMP_ON+'">'+(CMP_ON?"إخفاء المقارنة":"مقارنة مع صديق")+'</button></div>'+(CMP_ON?cmpHTML():"")+'</section>';
   if(!live.length&&!arch.length&&!S.groups.length)return s+vEmpty();
@@ -1914,11 +1950,11 @@ function drawTaskChart(){
   const box=$("#tk-chart");if(!box)return;
   const t=todayK(),st=rangeStartFor(S.tk.range,d=>!!(d&&((d.h&&Object.keys(d.h).length)||(d.x&&d.x.length)))),n=diffD(st,t);
   const pts=[],faint=[];let mx=0;
-  for(let i=0;i<=n;i++){const k=addD(st,i),sc=dayScore(k);if(!sc.max)continue;pts.push({i:i,k:k,v:sc.got,max:sc.max});faint.push([i,sc.max]);mx=Math.max(mx,sc.max,sc.got)}
+  for(let i=0;i<=n;i++){const k=addD(st,i),sc=dayScore(k);if(isBrk(k)){pts.push({i:i,k:k,v:sc.got,max:0,b:1});mx=Math.max(mx,sc.got);continue}if(!sc.max)continue;pts.push({i:i,k:k,v:sc.got,max:sc.max});faint.push([i,sc.max]);mx=Math.max(mx,sc.max,sc.got)}
   const top=Math.max(10,Math.ceil(mx*1.1/10)*10),mid=Math.round(top/2/5)*5;
   curve(box,{st:st,n:n,pts:pts,faint:faint,yMin:0,yMax:top,yTicks:[[0,"0"],[mid,String(mid)],[top,String(top)]],area:0,sel:S.tk.sel,pinTip:!!S.tk.sel,label:"نقاط كل يوم",
     empty:"لا توجد مهام في هذه الفترة.",
-    tip:p=>tipHead(p.k,L(p.v+" / "+p.max)),
+    tip:p=>tipHead(p.k,p.b?'<span dir="rtl">بريك</span>'+(p.v?" "+L(p.v):""):L(p.v+" / "+p.max)),
     onPick:k=>{S.tk.sel=k;drawTaskChart()}});
 }
 
@@ -2237,11 +2273,12 @@ function vWeight(){
   let mnK=null;keys.forEach(k=>{if(!mnK||S.days[k].w<S.days[mnK].w)mnK=k});
   let s='<section class="sec-h"><h2 style="font-family:var(--f-display);font-weight:500;font-size:22px">الوزن</h2></section>';
   s+='<form id="wform" class="panel wform" autocomplete="off"><div class="fld"><label for="wf-d">اليوم</label><input id="wf-d" class="keep ltr datein" type="date" max="'+t+'" value="'+sel+'"></div>'+
+    (isBrk(sel)&&!BRK_W&&!Number.isFinite(dsel.w)?'<p class="small" style="margin:0">هذا اليوم ضمن بريك، وتسجيل الوزن متوقف.</p><div class="row"><button class="btn sm" type="button" data-act="brkW">تسجيل رغم البريك</button><button class="chip-link" type="button" data-act="brk">تعديل البريك</button></div></form>'+weightGoalHTML():
     '<div class="fld"><label for="wf-v">الوزن على الميزان (كغم)</label><input id="wf-v" class="keep ltr numin" type="number" inputmode="decimal" min="20" max="400" step="any" placeholder="مثال: 84.6" value="'+(Number.isFinite(dsel.w)?dsel.w:"")+'"></div>'+
     '<button class="btn pri" type="submit" id="wf-btn" data-saved="'+(Number.isFinite(dsel.w)?dsel.w:"")+'"'+(Number.isFinite(dsel.w)?" disabled":"")+'>'+(Number.isFinite(dsel.w)?"محفوظ ✓":"حفظ القراءة")+'</button>'+
     (Number.isFinite(dsel.w)?'<button class="btn sm danger" type="button" data-act="wdel" data-k="'+sel+'">حذف قراءة هذا اليوم</button>':"")+
     (Number.isFinite(dsel.w)&&wSpike(sel)?'<p class="lbl" style="margin:0;color:var(--bad)">قراءة بعد يوم تخريب ('+esc(fShort(wSpike(sel)))+'): غالباً أعلى من وزنك الحقيقي، فلا تدخل في المتوسط والاتجاه ومعايرة الحرق.</p>':"")+
-    '<p class="err" id="wf-err"'+(S.wt.msg?"":" hidden")+'>'+esc(S.wt.msg)+'</p></form>'+weightGoalHTML();
+    '<p class="err" id="wf-err"'+(S.wt.msg?"":" hidden")+'>'+esc(S.wt.msg)+'</p></form>'+weightGoalHTML());
   const tile=(lbl,val,sub)=>'<div class="panel tile"><span class="lbl">'+lbl+'</span><b>'+val+'</b>'+(sub?'<span class="delta muted">'+sub+'</span>':"")+'</div>';
   const kg=v=>Number.isFinite(v)?L(num(v,2))+' <span class="u">كغم</span>':"–";
   const wd=a7-a7p;
@@ -4032,9 +4069,9 @@ const PT_CAP=15;
 // (neither here nor in what the friend receives). The friend's app does the same with his numbers, so both see the same result.
 function fixWeeks(){if(!srvNow())return false;const fk=firstLogKey();if(!fk)return false;const t=todayK();S.dfix=S.dfix||{};
   let pr=false;const w0=weekStartK(fk);Object.keys(S.dfix).forEach(w=>{const o=S.dfix[w];if(w<w0&&o&&typeof o==="object"&&!Object.keys(o).length){delete S.dfix[w];pr=true}});let w=weekStartK(fk>addD(t,-400)?fk:addD(t,-400)),ch=false;
-  for(;addD(w,8)<=t;w=addD(w,7)){if(S.dfix[w])continue;const o={};for(let i=0;i<7;i++){const k=addD(w,i),f=fairDayLive(k);if(f)o[k]=[f.p,f.n,f.m,f.t];else if(isOff(k))o[k]=0}S.dfix[w]=o;ch=true}
+  for(;addD(w,8)<=t;w=addD(w,7)){if(S.dfix[w])continue;const o={};BRK_IGN=true;for(let i=0;i<7;i++){const k=addD(w,i),f=fairDayLive(k);if(f)o[k]=[f.p,f.n,f.m,f.t];else if(isOff(k))o[k]=0}BRK_IGN=false;S.dfix[w]=o;ch=true}
   if(ch||pr)setTimeout(saveConfig,0);return ch||pr}
-function fairDay(k){const fz=S.dfix&&S.dfix[weekStartK(k)];if(fz){const e=fz[k];return Array.isArray(e)?{p:e[0],n:e[1],m:e[2],t:e[3]}:null}return fairDayLive(k)}
+function fairDay(k){if(isBrk(k))return null;const fz=S.dfix&&S.dfix[weekStartK(k)];if(fz){const e=fz[k];return Array.isArray(e)?{p:e[0],n:e[1],m:e[2],t:e[3]}:null}return fairDayLive(k)}
 function fairDayLive(k){
   if(isOff(k))return null;let got=0,max=0,n=0,tp=0;
   S.habits.forEach(h=>{if(!activeOn(h,k))return;if(typeof isFl==="function"&&isFl(h,k)){tp+=Math.min(PT_CAP,hPts(h,k))*frac(h,k);return}if(!isSched(h,k))return;max+=hPts(h,k);got+=earned(h,k);n++});
@@ -4045,7 +4082,7 @@ function fairDayLive(k){
   return {p:Math.min(100,Math.round(got/max*1000)/10),n:n,m:Math.round(max*10)/10,t:Math.round(tc*10)/10};
 }
 // an excused day: frozen as 0 in a finished week (weeks frozen before this rule fall back to the day itself), live otherwise
-function dayExc(k){const fz=S.dfix&&S.dfix[weekStartK(k)];if(fz)return fz[k]===0||(!(k in fz)&&isOff(k));return isOff(k)}
+function dayExc(k){if(isBrk(k))return true;const fz=S.dfix&&S.dfix[weekStartK(k)];if(fz)return fz[k]===0||(!(k in fz)&&isOff(k));return isOff(k)}
 function dayPct(k){const f=fairDay(k);return f?f.p:null}
 function shareData(){
   fixWeeks();
@@ -4164,9 +4201,9 @@ function matchRecord(ws){
 const MATCH_TIE=1,rnd=v=>numOk(v)?Math.round(v):"–";
 function liveLine(cur,fname){
   if(cur&&cur.dec)return "تعادل معلن هذا الأسبوع ("+mdwWho(cur.dec,fname)+") · النقاط للعرض فقط";
-  if(!cur||!numOk(cur.A)||!numOk(cur.B))return "المباراة تبدأ حين يسجّل كل منكما نقاطاً هذا الأسبوع.";
+  if(!cur||!numOk(cur.A)||!numOk(cur.B))return isBrk(todayK())?"أنت في بريك، وأيامه لا تدخل في المباراة.":"المباراة تبدأ حين يسجّل كل منكما نقاطاً هذا الأسبوع.";
   const g=Math.max(1,Math.round(Math.abs(cur.A-cur.B))),left=cur.left===0?"آخر يوم في الأسبوع":"باقي "+cur.left+" "+(cur.left===1?"يوم":cur.left===2?"يومان":"أيام");
-  return (Math.abs(cur.A-cur.B)<MATCH_TIE?"متعادلان":cur.A>cur.B?"متقدّم بـ"+g:"متأخر بـ"+g)+" · "+left+(cur.na<MIN_DAYS||cur.nb<MIN_DAYS?" · تحتاج المباراة "+MIN_DAYS+" أيام مسجلة لكل منكما":"");
+  return (Math.abs(cur.A-cur.B)<MATCH_TIE?"متعادلان":cur.A>cur.B?"متقدّم بـ"+g:"متأخر بـ"+g)+" · "+left+(cur.na<MIN_DAYS||cur.nb<MIN_DAYS?" · تحتاج المباراة "+MIN_DAYS+" أيام مسجلة لكل منكما":"")+(isBrk(todayK())?" · أنت في بريك":"");
 }
 function matchHTML(people){
   const me=people[0];
@@ -4218,7 +4255,7 @@ function cmpHTML(){
     ["متوسط النقاط المحقّقة في اليوم",p=>{const es=p.mm.map((m,i)=>numOk(m)&&numOk(p.raw[i])?m*p.raw[i]/100:null).filter(numOk);return es.length?{v:avg(es),t:L(num(avg(es),0))}:null}],
     ["متوسط المهام في اليوم",p=>{const ns=p.nn.filter(numOk);return ns.length?{v:avg(ns),t:L(num(avg(ns),0))}:null},null],
     ["أيام بلا نقاط",p=>{const c=n-p.ok.length-(p.hasX?ks.filter(k=>p.x(k)).length:0);return {v:c,t:String(c)}},false],
-    ["الأيام المعذورة",p=>{if(!p.hasX)return null;const c=ks.filter(k=>p.x(k)).length;return {v:c,t:String(c)}},null]
+    ["الأيام المعذورة والبريك",p=>{if(!p.hasX)return null;const c=ks.filter(k=>p.x(k)).length;return {v:c,t:String(c)}},null]
   ]);
   const any=people.some(p=>p.ok.length),top=Math.max(100,...people.map(p=>Math.max(0,...p.ok)));
   if(any)s+=chart(W=>lineChart({w:W,h:200,xMin:0,xMax:n-1,yMin:0,yMax:top,gap:1.5,series:people.map(p=>({pts:p.v.map((v,i)=>numOk(v)?[i,v]:null).filter(Boolean),cls:p.cls})),
@@ -4351,7 +4388,7 @@ function hkSel(el){if(!el)return;const r=document.createRange();r.selectNodeCont
 // Mine: S.chal = [{id, n title, u unit, t target, from, end (optional), by creator, to invited, log:{date: amount}, e: day I ended it}]
 // A finished challenge removed from the list stays in the data (hidden) so the result stays the same for both.
 // Result: the first to reach the target (if there is one) wins. At the end day, or when either side ends it, the larger total wins. Equal = draw.
-S.chal=[];S.chalNo=[];S.mdw={};
+S.chal=[];S.chalNo=[];S.mdw={};S.brk=S.brk||[];
 function chalShare(){const o={};S.chal.forEach(c=>{const x={n:c.n,u:c.u||"",t:c.t,from:c.from,by:c.by,to:c.to,log:c.log||{}};if(c.end)x.end=c.end;if(c.im&&c.im.length)x.im=c.im.map(i=>({id:i.id,at:i.at}));if(+c.tq>0)x.tq=+c.tq;if(c.e)x.e=c.e;o[c.id]=x});return o}
 const chOther=c=>DB&&c.by===DB.uid?c.to:c.by;
 const chName=u=>{const f=S.cmp.find(x=>x.uid===u);return f?f.name:"صديقك"};
@@ -5181,7 +5218,7 @@ function doExport(){
   // the notification keys and the steps code are secrets, and an import never restores them: they stay out of the file
   const gymX=Object.assign({},S.gym),nutX=S.nut?Object.assign({},S.nut):S.nut;["bq","pc","nt","sc"].forEach(k=>{delete gymX[k]});if(nutX)delete nutX.hk;
   const data=JSON.stringify({exported:new Date().toISOString(),habits:S.habits,groups:S.groups,days:S.days,goals:S.goals,notes:S.notes,wgoal:S.wgoal,ngroups:S.ngroups,ggroups:S.ggroups,todos:S.todos,gym:gymX,wos:S.wos,nutri:S.nutri,nut:nutX,
-    chal:S.chal,chalNo:S.chalNo,mdw:S.mdw,dfix:S.dfix,cmp:S.cmp,cmpS:S.cmpS,ui:S.ui,mon:S.mon,monx:S.monx,auto:S.auto,voc:S.voc,vocC:S.vocC},null,1);
+    chal:S.chal,chalNo:S.chalNo,mdw:S.mdw,brk:S.brk,dfix:S.dfix,cmp:S.cmp,cmpS:S.cmpS,ui:S.ui,mon:S.mon,monx:S.monx,auto:S.auto,voc:S.voc,vocC:S.vocC},null,1);
   try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download="daftar-backup-"+todayK()+".json";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}catch(e){}
   S.lastBackup=new Date().toISOString();saveConfig();render();
 }
@@ -5234,6 +5271,7 @@ async function applyImport(o){
   const addSet=(mine,inc,skip)=>Object.keys(inc).forEach(k=>{if(mine[k]===undefined&&!skip.includes(k)&&(inc[k]===null?false:typeof inc[k]!=="object"))mine[k]=inc[k]});
   if(isO(o.gym))addSet(S.gym,o.gym,["groups","rest","xn","pn","bq"]);
   if(isO(o.nut))addSet(NUT(),o.nut,["hk","rate","pkg","fpct","tmode","gmet"]);
+  brkOk(o.brk).forEach(x=>{if(!brkClash(x.a,x.b,x.id)&&!S.brk.some(y=>y.id===x.id))S.brk.push(x)});S.brk=brkOk(S.brk);
   if(isO(o.mdw)){S.mdw=S.mdw||{};Object.keys(o.mdw).forEach(u=>{if(!/^[A-Za-z0-9]{20,64}$/.test(u)||!isO(o.mdw[u]))return;Object.keys(o.mdw[u]).forEach(w=>{if(/^\d{4}-\d{2}-\d{2}$/.test(w)&&o.mdw[u][w]){(S.mdw[u]=S.mdw[u]||{})[w]=1}})})}
   // challenges, finished weeks, friends and the look: added only when missing here
   if(isO(o.mon))Object.keys(o.mon).forEach(m=>{if(!monOk(m)||!Array.isArray(o.mon[m]))return;if(!Array.isArray(S.mon[m]))S.mon[m]=[];addById(S.mon[m],o.mon[m].filter(t=>t&&t.id&&typeof t.n==="string"))});
@@ -5447,6 +5485,13 @@ document.addEventListener("click",e=>{
     case "exRm":{const w=activeWo(),ei=+b.dataset.e;if(!w||!w.ex[ei])break;if(confirmArm.exRm===ei){delete confirmArm.exRm;w.ex.splice(ei,1);saveWo(w.id);tplSync(w);closeSheet();render()}else{confirmArm.exRm=ei;b.textContent="اضغط مرة أخرى للتأكيد";setTimeout(()=>{delete confirmArm.exRm},4000)}break}
     case "gmNav":{let m=S.gm.m+(+b.dataset.n),y=S.gm.y;if(m<0){m=11;y--}if(m>11){m=0;y++}const n=new Date();if(y>n.getFullYear()||(y===n.getFullYear()&&m>n.getMonth()))break;S.gm={y:y,m:m};render();break}
     case "gAll":S.gall=!S.gall;render();break;
+    case "brk":openSheet(brkHTML(),brkSubmit);break;
+    case "brkEdit":card.innerHTML=brkHTML(b.dataset.id);card.scrollTop=0;break;
+    case "brkShow":BRK_SHOW=!BRK_SHOW;render();break;
+    case "brkW":BRK_W=true;render();{const x=$("#wf-v");if(x)x.focus()}break;
+    case "brkEnd":{const t=todayK(),x=brkAt(t);if(!x)break;if(b.dataset.n==="1")x.b=t;else if(x.a===t)S.brk=S.brk.filter(y=>y.id!==x.id);else x.b=addD(t,-1);BRK_SHOW=false;BRK_W=false;brkSave();closeSheet();toast(b.dataset.n==="1"?"اليوم آخر يوم في البريك.":"انتهى البريك. مهامك رجعت من اليوم.");break}
+    case "brkDel":{const id2=b.dataset.id;if(!confirmArm[a+id2]){confirmArm[a+id2]=true;b.textContent="تأكيد الحذف";setTimeout(()=>{delete confirmArm[a+id2];if(b.isConnected)b.textContent="حذف"},4000);break}
+      delete confirmArm[a+id2];S.brk=S.brk.filter(y=>y.id!==id2);brkSave();card.innerHTML=brkHTML("","حُذف البريك، ورجعت أيامه إلى الحساب.");break}
     case "dayOff":{const d=ensureDay(S.cur);if(d.off)delete d.off;else d.off=true;saveDay(S.cur);render();break}
     case "hideDone":HIDE_DONE=!HIDE_DONE;try{localStorage.setItem("dt-hidedone",HIDE_DONE?"1":"0")}catch(er){}render();break;
     case "qstep":{const h=S.habits.find(x=>x.id===id);if(!h||!isQ(h))break;const k=S.cur,cur=entered(h,k)?+rawV(h,k):0,st=+h.q.s||1;let v=Math.max(0,Math.round((cur+(+b.dataset.n)*st)*100)/100);
@@ -5689,7 +5734,7 @@ document.addEventListener("submit",e=>{
     N.prof={sex:fd.get("sex")==="f"?"f":"m",by:by,h:h};
     N.rate=Number.isFinite(rate)?rate:0;N.pkg=pkg;N.fpct=fp;N.tmode=fd.get("tmode")==="day"?"day":"avg";N.gmet=gm||0;
     S.nu.msg="";saveConfig();document.activeElement&&document.activeElement.blur&&document.activeElement.blur();render(true);return}
-  if(e.target.id==="wform"){e.preventDefault();
+  if(e.target.id==="wform"){e.preventDefault();if(!$("#wf-v"))return;
     const k=$("#wf-d").value,v=parseFloat($("#wf-v").value);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||k>todayK()){S.wt.msg="اختر يوماً حتى اليوم.";render(true);return}
     if(!Number.isFinite(v)||v<20||v>400){S.wt.msg="أدخل الوزن رقماً بين 20 و 400 كغم.";render(true);return}
