@@ -2482,7 +2482,7 @@ const NT_PEND={}; // our id -> promise of the QStash id, while the publish reque
 let NTS=null;
 // NTL: what happened to each notification, newest last (settings -> سجل الإشعارات); NTH: when the app was left
 let NTL=[],NTH=[];try{NTL=JSON.parse(localStorage.getItem("dt-ntl")||"[]");NTH=JSON.parse(localStorage.getItem("dt-nth")||"[]")}catch(e){}
-const ntlSave=()=>{NTL=NTL.slice(-40);NTH=NTH.slice(-30);try{localStorage.setItem("dt-ntl",JSON.stringify(NTL));localStorage.setItem("dt-nth",JSON.stringify(NTH))}catch(e){}};
+const ntlSave=()=>{NTL=NTL.slice(-150);NTH=NTH.slice(-30);try{localStorage.setItem("dt-ntl",JSON.stringify(NTL));localStorage.setItem("dt-nth",JSON.stringify(NTH))}catch(e){}};
 function ntAt(sid,due,title,msg){
   if(!bqOn())return false;if((due-Date.now())/1000<2)return false;
   const q={s:sid,a:due,b:1,t:title,m:msg},cd=sid[0]==="c"&&NTS;NTQ.push(q);ntSave();if(cd)NTS.n++;ntPub(q,cd);return true;
@@ -2589,10 +2589,10 @@ const ntCovers=sid=>{const x=NTQ.find(q=>q.s===sid);return !!(x&&(x.q||NT_PEND[s
 function ntRest(){ntCancel("r");if(!TMR||!ntOn())return;
   ntAt("r"+Math.round(TMR.end),TMR.end,TMR.l?"ابدأ: "+TMR.l:"انتهت الراحة",(TMR.n?TMR.n+"\n":"")+(TMR.l?"انتهى وقت الانتقال، ابدأ التمرين التالي.":"انتهت الراحة، ابدأ الجولة."))}
 // cardio: every work/rest boundary from `from` (phase index) on; open-ended blocks are scheduled in chunks
-const NT_CD_CHUNK=20;
-function ntCardio(e,st,from){
+const NT_CD_CHUNK=60; // kept under 100, so one cancel by label reaches them all
+function ntCardio(e,st,from,max){max=max||NT_CD_CHUNK;
   if(!ntOn()||!st||!st.run||st.pz)return 0;const c=cdCfg(e);let ph=from!=null?from:(+st.p0||0),n=0;
-  while(n<NT_CD_CHUNK){const k=Math.floor(ph/2),restEnd=ph%2===1;
+  while(n<max){const k=Math.floor(ph/2),restEnd=ph%2===1;
     if(restEnd&&!c.r){ph++;continue}
     if(c.n&&(k>=c.n||(restEnd&&k>=c.n-1)))break;
     const due=st.run+cdPhEnd(st,c,ph)*1000,last=c.n&&!restEnd&&k===c.n-1;
@@ -2699,7 +2699,8 @@ setInterval(()=>{const w=activeWo();if(!w)return;let cd=0;w.ex.forEach(x=>x.sets
   document.querySelectorAll("[data-tr]").forEach(el=>{const p=el.dataset.tr.split("-"),q=w.ex[+p[0]]&&w.ex[+p[0]].sets[+p[1]];if(q&&q.run){el.textContent=trTxt(q);el.classList.toggle("cd",q.run>Date.now())}});
   w.ex.forEach((e,ei)=>{if(!isCd(e))return;const st=e.sets[0];if(!st||!st.run||st.run>Date.now())return;const x=cdState(st,cdCfg(e));if(!x)return;
     if(x.end){cdStop(w,ei,true);return}
-    if(NTC&&NTC.run===st.run&&!st.pz&&NTC.upto-x.ph<12){const up=ntCardio(e,st,NTC.upto);if(up>NTC.upto){NTC.upto=up;ntcSave()}}
+    const cc=cdCfg(e),left=NTC?Math.ceil((NTC.upto-x.ph)/(cc.r?1:2)):0;
+    if(NTC&&NTC.run===st.run&&!st.pz&&left<=NT_CD_CHUNK-10){const up=ntCardio(e,st,NTC.upto,NT_CD_CHUNK-Math.max(0,left));if(up>NTC.upto){NTC.upto=up;ntcSave()}}
     if(!CDP||CDP.id!==w.id+ei){CDP={id:w.id+ei,ph:x.ph,t:0}}
     else if(CDP.ph!==x.ph){CDP.ph=x.ph;CDP.t=0;if(!ntCovers("c"+st.run+"_"+(x.ph-(cdCfg(e).r?1:2)))){if(x.work)sndSet();else tones(SND[sndKey()].end)}}
     if(!x.pz&&x.plen>6&&x.left<=3.05){const c2=Math.ceil(x.left);if(CDP.t!==c2){CDP.t=c2;tones(SND[sndKey()].tick)}}
@@ -3000,7 +3001,8 @@ function ntsLine(st){
   const t=NTS;if(!t||t.run!==st.run)return "";
   if(t.bad)return '<div class="cd-nt bad">تعذّرت جدولة '+L(t.bad)+' من '+L(t.n)+' إشعار: <span class="ltr">'+esc(t.err)+'</span></div>';
   if(t.ok<t.n)return '<div class="cd-nt">جاري جدولة الإشعارات… '+L(t.ok)+' / '+L(t.n)+'</div>';
-  return '<div class="cd-nt ok">✓ '+L(t.ok)+' إشعار مجدول في Bark</div>';
+  const q=NTQ.filter(y=>y.s.indexOf("c"+st.run+"_")===0).sort((a,b)=>b.a-a.a)[0];
+  return '<div class="cd-nt ok">✓ '+L(t.ok)+' إشعار مجدول'+(!q?"":q.t==="انتهى الكارديو"?'، تغطي الكارديو كله':'، تكفي حتى '+L(new Date(q.a).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false})))+'</div>';
 }
 function cdLiveHTML(e,st){
   const c=cdCfg(e),x=cdState(st,c);if(!x)return "";
